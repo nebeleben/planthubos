@@ -55,6 +55,29 @@ release notes carry the full command for every chip.)
 Then connect to the `PlantHub-XXXX` WiFi it broadcasts and follow the setup
 page. Updates after that happen over the air from the hub's own web page.
 
+## Home Assistant
+
+With an MQTT broker connected to Home Assistant (for example the Mosquitto
+add-on), enter the broker's address on the hub's Config page. The hub and its
+plants then appear on their own under **Settings → Devices → MQTT**:
+
+- **The hub**: whether it is online, its firmware version and a link to its
+  web page.
+- **Every plant**: temperature, moisture, light, conductivity and battery,
+  plus *Last seen* and signal strength.
+
+If a probe goes quiet, its readings turn *unavailable* after 2 hours instead
+of showing old numbers; *Last seen* tells you when it was last heard. Several
+hubs can share one broker. Deleting a plant on the hub removes it from Home
+Assistant.
+
+**Upgrading from v1.0.x:** the plants come back as new devices with new entity
+names, and the hub removes its old ones. Point your dashboards and automations
+at the new entities. Plant states on MQTT are no longer retained; the new
+`planthub/<hub>/plant/<id>/last_seen` topic is. If you
+renamed the hub at some point, entries from before the rename can stay behind:
+delete the `homeassistant/sensor/planthub_plant_…` topics on the broker by hand.
+
 ## Troubleshooting
 
 **WiFi first.** Almost every setup problem is one of these:

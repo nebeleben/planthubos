@@ -19,7 +19,7 @@
  * RESYNC_DISCOVERY control message to s_queue rather than looping over the
  * registry and publishing discovery configs itself. That loop used to run
  * inline on esp-mqtt's task on every (re)connect -- up to 16 cold NVS name
- * reads plus up to 80 QoS-1 publishes, on a stack esp-mqtt sized for its
+ * reads plus up to 80 publishes, on a stack esp-mqtt sized for its
  * own needs, not this component's. All of that work (state publishes AND
  * discovery, whether triggered by a queued sensor update or by
  * RESYNC_DISCOVERY) now happens exclusively on the dedicated mqtt_pub task
@@ -40,10 +40,15 @@
 #include "esp_event.h"
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "esp_mac.h"
+#include "esp_app_desc.h"
+#include "timekeeper.h"
+#include "wifi_manager.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/queue.h"
 
+#include <stdatomic.h>
 #include <string.h>
 #include <stdio.h>
 
@@ -70,8 +75,6 @@ static const char *TAG = "mqtt_pub";
 #define STATE_JSON_BUF_SIZE 256
 #define DISC_JSON_BUF_SIZE  640
 
-static const char *const METRICS[] = { "temp", "moisture", "lux", "conductivity", "battery" };
-#define METRIC_COUNT (sizeof(METRICS) / sizeof(METRICS[0]))
 
 /* s_queue items: a tagged union rather than a bare MAC, so the same queue
  * can carry both a per-sensor state update (from data_event_handler(), the
@@ -81,7 +84,9 @@ static const char *const METRICS[] = { "temp", "moisture", "lux", "conductivity"
  * mac is meaningful only for MQTT_PUB_MSG_STATE_UPDATE. */
 typedef enum {
     MQTT_PUB_MSG_STATE_UPDATE,
-    MQTT_PUB_MSG_RESYNC_DISCOVERY,
+    MQTT_PUB_MSG_RESYNC_DISCOVERY,   /* (re)connected */
+    MQTT_PUB_MSG_PLANTS_CHANGED,     /* plant created/renamed/deleted via the API */
+    MQTT_PUB_MSG_WAKE,               /* s_v1_ours has bits set */
 } mqtt_pub_msg_type_t;
 
 typedef struct {
@@ -92,6 +97,14 @@ typedef struct {
 static esp_mqtt_client_handle_t s_client;
 static QueueHandle_t            s_queue;      /* items: mqtt_pub_msg_t */
 static char                     s_hub[16];
+static char                     s_hub_id[MQTT_HUB_ID_LEN + 1];
+
+/* Clean break from the v1.0.x discovery format: bit n set = the broker still
+ * holds this hub's own pre-fix configs for plant n. Set by the event handler
+ * (esp-mqtt's task), drained by mqtt_pub_task -- a bitmap rather than queue
+ * items because the retained configs arrive in one burst that would overrun
+ * the 8-deep queue. */
+static _Atomic uint32_t s_v1_ours[8];
 
 /* Per-plants-table-slot state, indexed by the same slot plants_snapshot()'s
  * plants_table_t reports (plants_table_find_id() gives the index) -- sized
@@ -120,32 +133,96 @@ static int64_t s_last_pub_us[PLANTS_MAX];
 static uint8_t s_slot_plant_id[PLANTS_MAX];              /* 0 = never published from this slot */
 static char    s_slot_name[PLANTS_MAX][PLANT_NAME_LEN + 1]; /* last name discovery was published with */
 
-/* Publishes all 5 HA discovery configs (retained, qos 1) for one plant,
- * unconditionally -- not gated by latest.has_* (per the plan: a metric that
- * only starts appearing later would otherwise never get a discovery
- * config, and HA tolerates a config whose value template briefly yields
- * nothing). name is the plant's current display name or "" (mqtt_json.h's
- * mqtt_json_discovery() supplies the "Plant <id>" fallback). */
+/* Retained, qos 0: qos 1 would keep a heap copy of every config in
+ * esp-mqtt's outbox until the broker acks it -- up to 16 plants x 7 configs
+ * at once, tens of KB on a C3 with ~44 KB free. TCP delivers them, and every
+ * (re)connect sends them all again. An empty payload deletes the retained
+ * message, which is how HA removes an entity. */
+static void publish_retained(const char *topic, const char *payload)
+{
+    esp_mqtt_client_publish(s_client, topic, payload, 0, 0, 1);
+}
+
+/* Publishes all of one plant's HA discovery configs, unconditionally -- not
+ * gated by latest.has_* (a metric that only starts appearing later would
+ * otherwise never get a config; until then the entity is "unknown"). name
+ * is the plant's display name or "" (falls back to "Plant <id>"). */
 static void publish_discovery(uint8_t plant_id, const char *name)
 {
     if (!s_client) return;
 
     char topic[TOPIC_BUF_SIZE];
     char json[DISC_JSON_BUF_SIZE];
-    for (size_t i = 0; i < METRIC_COUNT; i++) {
-        if (!mqtt_topic_discovery(topic, sizeof(topic), plant_id, METRICS[i])) {
-            ESP_LOGW(TAG, "discovery topic for plant %u/%s did not fit", plant_id, METRICS[i]);
+    for (size_t i = 0; i < MQTT_METRIC_COUNT; i++) {
+        if (!mqtt_topic_discovery(topic, sizeof(topic), s_hub_id, plant_id, MQTT_METRICS[i]) ||
+            !mqtt_json_discovery(json, sizeof(json), s_hub_id, s_hub, plant_id, name, MQTT_METRICS[i])) {
+            ESP_LOGW(TAG, "discovery for plant %u/%s did not fit", plant_id, MQTT_METRICS[i]);
             continue;
         }
-        if (!mqtt_json_discovery(json, sizeof(json), s_hub, plant_id, name, METRICS[i])) {
-            ESP_LOGW(TAG, "discovery payload for plant %u/%s did not fit", plant_id, METRICS[i]);
-            continue;
-        }
-        esp_mqtt_client_publish(s_client, topic, json, 0, 1, 1);
+        publish_retained(topic, json);
     }
 }
 
-/* Publishes the retained state payload for one plant, qos 0. e is the
+/* Declares the hub itself as an HA device (the plants' via_device). */
+static void publish_hub_discovery(void)
+{
+    char topic[TOPIC_BUF_SIZE], json[DISC_JSON_BUF_SIZE], ip[16] = "";
+    wifi_manager_get_ip(ip);
+    if (mqtt_topic_hub_discovery(topic, sizeof(topic), s_hub_id) &&
+        mqtt_json_hub_discovery(json, sizeof(json), s_hub_id, s_hub, esp_app_get_description()->version, ip))
+        publish_retained(topic, json);
+    else ESP_LOGW(TAG, "hub discovery did not fit");
+}
+
+/* Removes a deleted plant from HA: its discovery configs, last_seen and any
+ * retained state. */
+static void remove_plant(uint8_t plant_id)
+{
+    char topic[TOPIC_BUF_SIZE];
+    for (size_t i = 0; i < MQTT_METRIC_COUNT; i++)
+        if (mqtt_topic_discovery(topic, sizeof(topic), s_hub_id, plant_id, MQTT_METRICS[i]))
+            publish_retained(topic, "");
+    if (mqtt_topic_last_seen(topic, sizeof(topic), s_hub, plant_id)) publish_retained(topic, "");
+    if (mqtt_topic_state(topic, sizeof(topic), s_hub, plant_id)) publish_retained(topic, "");   /* v1.0.x retained it */
+}
+
+/* Asks the broker for the pre-fix config of every plant id ever allocated
+ * here; mqtt_event_handler() marks the ones that are ours. One topic per id
+ * ("+" can't match part of a level, and "homeassistant/sensor/+/config"
+ * would pull in every other integration's configs). Paced: each subscribe
+ * sits in the outbox (heap) until acked. */
+static void look_for_v1_configs(unsigned max_id)
+{
+    char topic[TOPIC_BUF_SIZE];
+    for (unsigned id = 1; id <= max_id; id++) {
+        if (!mqtt_topic_discovery_v1(topic, sizeof(topic), (uint8_t)id, MQTT_METRICS_V1[0])) continue;
+        esp_mqtt_client_subscribe(s_client, topic, 0);
+        for (int i = 0; i < 50 && esp_mqtt_client_get_outbox_size(s_client) > 2048; i++) vTaskDelay(pdMS_TO_TICKS(20));
+    }
+}
+
+static void remove_v1_configs(void)
+{
+    char topic[TOPIC_BUF_SIZE];
+    for (unsigned w = 0; w < 8; w++) {
+        uint32_t bits = atomic_exchange(&s_v1_ours[w], 0);
+        for (unsigned b = 0; bits; b++, bits >>= 1) {
+            if (!(bits & 1)) continue;
+            uint8_t id = (uint8_t)(w * 32 + b);
+            ESP_LOGI(TAG, "removing old-format discovery of plant %u", id);
+            /* v1.0.x also retained the state; left there it would replay as a
+             * fresh reading on every HA restart */
+            if (mqtt_topic_state(topic, sizeof(topic), s_hub, id)) publish_retained(topic, "");
+            /* METRICS_V1[0] is what look_for_v1_configs() finds a plant by, so
+             * it goes last: interrupted halfway, the next connect starts over */
+            for (size_t i = MQTT_METRIC_COUNT_V1; i-- > 0; )
+                if (mqtt_topic_discovery_v1(topic, sizeof(topic), id, MQTT_METRICS_V1[i]))
+                    publish_retained(topic, "");
+        }
+    }
+}
+
+/* Publishes the state payload and last_seen for one plant, qos 0. e is the
  * registry entry for the plant's currently-assigned probe. */
 static void publish_state(uint8_t plant_id, const sensor_entry_t *e)
 {
@@ -175,31 +252,42 @@ static void publish_state(uint8_t plant_id, const sensor_entry_t *e)
         ESP_LOGW(TAG, "state payload for plant %u did not fit", plant_id);
         return;
     }
-    esp_mqtt_client_publish(s_client, topic, json, 0, 0, 1);
+    esp_mqtt_client_publish(s_client, topic, json, 0, 0, 0);   /* not retained: see mqtt_topic_last_seen() */
+
+    if (timekeeper_synced()) {
+        uint32_t up = (uint32_t)(esp_timer_get_time() / 1000000);
+        uint32_t seen = timekeeper_now() - (up > e->last_seen_s ? up - e->last_seen_s : 0);
+        if (mqtt_topic_last_seen(topic, sizeof(topic), s_hub, plant_id) &&
+            mqtt_format_time(json, sizeof(json), seen))
+            publish_retained(topic, json);
+    }
 }
 
-/* Publishes discovery configs for every plant currently in the plants table
- * (whether or not it has a probe assigned -- discovery just declares the HA
- * entity, and per-plant state publishing already only happens once that
- * plant has actually reported data) and marks their bitmap slots sent --
- * runs on mqtt_pub_task in response to a RESYNC_DISCOVERY message, so
- * mqtt_pub_task() itself doesn't redundantly resend them the first time
- * each plant's next state publish comes through. plants_table_t lives on
- * mqtt_pub_task's own stack here, same as registry_t/plants_table_t in
- * mqtt_pub_task() below -- both are fine on its stack (see
- * MQTT_PUB_TASK_STACK's comment for the sizing history). */
-static void publish_all_discovery(void)
+/* Brings HA in line with the plants table: configs for every plant in it
+ * (probe or not) and removal of every id allocated once but no longer in
+ * it -- so plants deleted while offline go too. On a (re)connect also the
+ * hub device and the search for our own pre-fix configs. Marks the slots
+ * sent, so mqtt_pub_task() doesn't resend them with each plant's next
+ * state. plants_table_t lives on mqtt_pub_task's own stack here (see
+ * MQTT_PUB_TASK_STACK). */
+static void sync_discovery(bool connected)
 {
+    if (!s_client) return;
     plants_table_t snap;
     plants_snapshot(&snap);
+    unsigned max_id = snap.next_id ? snap.next_id - 1u : 255u;   /* next_id 0 = all 255 used */
+
+    if (connected) publish_hub_discovery();
     for (int i = 0; i < PLANTS_MAX; i++) {
         if (!snap.p[i].in_use) continue;
         publish_discovery(snap.p[i].id, snap.p[i].name);
         s_discovery_sent[i] = true;
         s_slot_plant_id[i] = snap.p[i].id;
-        strncpy(s_slot_name[i], snap.p[i].name, PLANT_NAME_LEN);
-        s_slot_name[i][PLANT_NAME_LEN] = '\0';
+        strlcpy(s_slot_name[i], snap.p[i].name, sizeof(s_slot_name[i]));
     }
+    for (unsigned id = 1; id <= max_id; id++)
+        if (plants_table_find_id(&snap, (uint8_t)id) < 0) remove_plant((uint8_t)id);
+    if (connected) look_for_v1_configs(max_id);
 }
 
 /* The one task that ever calls esp_mqtt_client_publish() for state/discovery
@@ -228,8 +316,10 @@ static void mqtt_pub_task(void *arg)
     for (;;) {
         if (xQueueReceive(s_queue, &msg, portMAX_DELAY) != pdTRUE) continue;
 
-        if (msg.type == MQTT_PUB_MSG_RESYNC_DISCOVERY) {
-            publish_all_discovery();
+        remove_v1_configs();
+        if (msg.type == MQTT_PUB_MSG_WAKE) continue;
+        if (msg.type == MQTT_PUB_MSG_RESYNC_DISCOVERY || msg.type == MQTT_PUB_MSG_PLANTS_CHANGED) {
+            sync_discovery(msg.type == MQTT_PUB_MSG_RESYNC_DISCOVERY);
             continue;
         }
 
@@ -322,6 +412,19 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_
         }
         break;
     }
+    case MQTT_EVENT_DATA: {
+        /* Only look_for_v1_configs()'s subscriptions deliver here. Same
+         * callback discipline: note it, let mqtt_pub_task do the publishing. */
+        uint8_t id;
+        if (event->current_data_offset == 0 && event->data_len == event->total_data_len &&
+            mqtt_parse_v1_discovery_topic(event->topic, event->topic_len, &id) &&
+            mqtt_v1_discovery_is_ours(event->data, event->data_len, s_hub, id)) {
+            atomic_fetch_or(&s_v1_ours[id / 32], 1u << (id % 32));
+            mqtt_pub_msg_t msg = { .type = MQTT_PUB_MSG_WAKE };
+            if (s_queue) (void)xQueueSend(s_queue, &msg, 0);   /* full: the next message drains the bitmap too */
+        }
+        break;
+    }
     case MQTT_EVENT_DISCONNECTED:
         ESP_LOGW(TAG, "disconnected from broker; esp-mqtt will auto-reconnect");
         break;
@@ -336,6 +439,9 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_
 static esp_err_t start_mqtt(const integr_config_t *cfg)
 {
     app_config_hub_name(s_hub);
+    uint8_t mac[6];
+    esp_read_mac(mac, ESP_MAC_WIFI_STA);
+    mqtt_hub_id(mac, s_hub_id);
 
     s_queue = xQueueCreate(MQTT_PUB_QUEUE_DEPTH, sizeof(mqtt_pub_msg_t));
     if (!s_queue) {
@@ -398,6 +504,14 @@ static esp_err_t start_mqtt(const integr_config_t *cfg)
 
     ESP_LOGI(TAG, "mqtt starting: hub=%s broker=%s", s_hub, cfg->mqtt.uri);
     return ESP_OK;
+}
+
+void integrations_plants_changed(void)
+{
+    if (!s_queue) return;   /* MQTT off, or not started yet: the connect sync covers it */
+    mqtt_pub_msg_t msg = { .type = MQTT_PUB_MSG_PLANTS_CHANGED };
+    if (xQueueSend(s_queue, &msg, pdMS_TO_TICKS(100)) != pdTRUE)
+        ESP_LOGW(TAG, "queue full; HA sees this plant change on the next reconnect");
 }
 
 esp_err_t integrations_start(void)
