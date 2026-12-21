@@ -10,3 +10,8 @@
  * mqtt.enabled, then always calls influx_start() (integr_private.h),
  * which applies its own influx.enabled check the same way. */
 esp_err_t integrations_start(void);
+
+/* Call after a plant was created, renamed or deleted:
+ * refreshes HA's MQTT discovery (and removes a deleted plant's entities).
+ * Any task; queues and returns. No-op while MQTT is off. */
+void integrations_plants_changed(void);

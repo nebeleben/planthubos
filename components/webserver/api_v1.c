@@ -13,6 +13,7 @@
 #include "node_ota.h"
 #include "pairing.h"
 #include "integr_config.h"
+#include "integrations.h"
 #include "espnow_link.h"
 #include "cJSON.h"
 #include "esp_littlefs.h"
@@ -520,6 +521,7 @@ static esp_err_t plants_create_post(httpd_req_t *req)
         httpd_resp_sendstr(req, "{\"error\":\"plant table full\"}");
         return ESP_OK;
     }
+    integrations_plants_changed();
     cJSON *root = cJSON_CreateObject();
     cJSON_AddNumberToObject(root, "id", id);
     return send_json(req, root);
@@ -576,6 +578,7 @@ static esp_err_t plants_rename_post(httpd_req_t *req, uint8_t id)
         httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "invalid name");
         return ESP_OK;
     }
+    integrations_plants_changed();
     httpd_resp_set_type(req, "application/json");
     httpd_resp_sendstr(req, "{\"ok\":true}");
     return ESP_OK;
@@ -735,6 +738,7 @@ static esp_err_t plants_delete_delete(httpd_req_t *req)
         httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "delete failed");
         return ESP_OK;
     }
+    integrations_plants_changed();
     httpd_resp_set_type(req, "application/json");
     httpd_resp_sendstr(req, "{\"ok\":true}");
     return ESP_OK;
