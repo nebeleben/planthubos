@@ -75,6 +75,10 @@ if (check == "logo_inlay_vs_hood")
 // ...and together they fill the front face completely (no gap, flush)
 if (check == "logo_filled")
   intersection() {
-    translate([-W, -1, depth - logo_depth + 0.05]) cube([2 * W, 200, logo_depth - 0.1]);
+    // around the leaf only (the LED glow spot is a deliberate thin spot elsewhere)
+    translate([0, logo_y, depth - logo_depth + 0.05]) cylinder(r = 12, h = logo_depth - 0.1);
     difference() { hood_envelope(); hood(); logo_inlay(); }
   }
+// the inlay is thick enough (1.0 mm, 5 layers) for a white leaf to cover a dark hood
+if (check == "logo_opaque")
+  intersection() { logo_inlay(); translate([-W, -1, depth - 1.0]) cube([2 * W, 200, 0.05]); }
