@@ -7,17 +7,19 @@ function ipex_pos() = [pcb_x0 + ipex_off[0], pcb_y0 + ipex_off[1], pcb_z0 + pcb_
 function chip_ant_pos() = [pcb_x0 + chip_off[0], pcb_y0 + chip_off[1], pcb_z0 + pcb_t + 0.5];
 // SMA axis point on the inside face of the hood's top boss
 function sma_pos() = [sma_x, outer_top(sma_z) - boss_t, sma_z];
-function coil_center() = [sma_x - 2, pcb_y0 + 2, 16];
+function coil_center() = [sma_x - 2.5, pcb_y0 + 2, 16];
 
-module ref_board() {
+// the board as separate boxes (so a sweep can hull each one on its own)
+module ref_board_part(i) {
   translate(board_origin()) {
-    cube([pcb_w, pcb_h, pcb_t]);
+    if (i == 0) cube([pcb_w, pcb_h, pcb_t]);
     // component envelope, inset from the castellated edges
-    translate([1.2, 1.2, pcb_t]) cube([pcb_w - 2.4, pcb_h - 2.4, comp_h - 0.3]);
+    if (i == 1) translate([1.2, 1.2, pcb_t]) cube([pcb_w - 2.4, pcb_h - 2.4, comp_h - 0.3]);
     // USB-C receptacle, overhanging the bottom edge
-    translate([pcb_w / 2 - 4.45, -usbc_overhang, pcb_t]) cube([8.9, 7.3, 3.2]);
+    if (i == 2) translate([pcb_w / 2 - 4.45, -usbc_overhang, pcb_t]) cube([8.9, 7.3, 3.2]);
   }
 }
+module ref_board() { for (i = [0:2]) ref_board_part(i); }
 
 module ref_plug() {
   // grip, then cable down through the grommet

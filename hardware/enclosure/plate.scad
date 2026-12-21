@@ -4,7 +4,6 @@
 grip = 0.8;            // how far the rails reach over the PCB edges
 rail_w = 2.5;
 block_h = 12;          // screw/nut ledge height
-keyhole_ys = [11.5, plate_h - 25];  // lower entry clear of the rim bar above it
 
 function screw_pos(i) = [screw_xs[i], screw_z];
 function grommet_axis() = [cable_x, cable_z];
@@ -19,10 +18,11 @@ module rim_outer2d() {
   }
 }
 
-module rim() {
+// grow > 0 is for the overlap check only: the rim widened outward
+module rim(grow = 0) {
   difference() {
     translate([0, 0, back_t - eps]) linear_extrude(rim_front_z - back_t + eps)
-      difference() { rim_outer2d(); offset(delta = -rim_t) rim_outer2d(); }
+      difference() { offset(delta = grow) rim_outer2d(); offset(delta = -rim_t) rim_outer2d(); }
     // gap for the grommet's top flange
     translate([cable_x, -1, cable_z]) rotate([-90, 0, 0])
       cylinder(r = Rg + 1.2 + fit, h = bottom_t + fit + rim_t + 1.5);
@@ -72,33 +72,33 @@ module board_rails() {
   }
 }
 
-module keyhole(y0) {
-  // hang on a countersunk ~4 mm screw: in at the big hole, slide down onto the slot
-  translate([0, 0, -1]) linear_extrude(back_t + 2) {
-    translate([0, y0]) circle(d = 8.5);
-    hull() for (dy = [0, 10]) translate([0, y0 + dy]) circle(d = 4.5);
+// Mounting lives on two tabs outside the sealed bay: one below the hood, one
+// above the rain lip. Countersunk ~4 mm screws, driven from the front.
+function mount_screws() = [[0, lip_y0 + lip_h + wedge_h + tab_h / 2], [-14, -tab_h / 2], [14, -tab_h / 2]];
+
+module mount_cuts() {
+  for (p = mount_screws()) translate([p.x, p.y, 0]) {
+    translate([0, 0, -1]) cylinder(d = 4.5, h = back_t + 2);
+    translate([0, 0, back_t - 2.25]) cylinder(d1 = 4.5, d2 = 9, h = 2.25 + eps);   // 90 deg countersink
   }
-  // head channel: 8.3 at the back face narrowing at 51 deg (prints back-down);
-  // runs on past the slot width so no surfaces coincide
-  hull() for (dy = [0, 10]) translate([0, y0 + dy, -eps]) rotate(1.7) cylinder(d1 = 8.3, d2 = 3.3, h = 2.5 * 5 / 4, $fn = 60);  // odd $fn + rotation: no vertex shared with the slot circle
+  // cable ties: around an upright pole (ties run left-right, slots at the sides)...
+  for (y = [-tab_h / 2, mount_screws()[0].y], x = [-19, 19]) translate([x - 1.1, y - 2.75, -1]) cube([2.2, 5.5, back_t + 2]);
+  // ...or around a horizontal railing (ties run up-down through slot pairs)
+  for (x = [-6, 6]) for (y = [-2.5, -tab_h + 2.5]) translate([x - 2.75, y - 1.1, -1]) cube([5.5, 2.2, back_t + 2]);
+  for (x = [-10, 10]) for (y = [mount_screws()[0].y - 3.5, mount_screws()[0].y + 3.5]) translate([x - 2.75, y - 1.1, -1]) cube([5.5, 2.2, back_t + 2]);
 }
 
-module tie_slots() {
-  // ties around a vertical pole (run left-right)
-  for (y = [24, pcb_y0 - 6], x = [-12, 12]) translate([x - 1.1, y - 2.75, -1]) cube([2.2, 5.5, back_t + 2]);
-  // ties around a horizontal railing (run up-down)
-  for (y = [16, pcb_y0 - 3], x = [-6, 6]) translate([x - 2.75, y - 1.1, -1]) cube([5.5, 2.2, back_t + 2]);
-}
-
-// back panel and rain lip in one piece: the lip reaches forward over the
-// hood's top back edge so water running down the wall can't enter the joint
+// back panel with both tabs and the rain lip in one piece: the lip reaches
+// forward over the hood's top back edge, and its top slopes so rain runs off
 module back_panel() {
-  lip_y0 = outer_top(hood_z0) + fit;
+  ylt = lip_y0 + lip_h;
   difference() {
-    linear_extrude(back_t + lip_d) outline2d(plate_h);
-    translate([-W, -1, back_t]) cube([2 * W, lip_y0 + 1, lip_d + 1]);
-    for (y = keyhole_ys) keyhole(y);
-    tie_slots();
+    translate([0, -tab_h, 0]) linear_extrude(back_t + lip_d) outline2d(plate_h + tab_h);
+    translate([-W, -tab_h - 1, back_t]) cube([2 * W, lip_y0 + tab_h + 1, lip_d + 1]);
+    // above the lip: everything in front of the panel, behind the sloped top
+    translate([-W, 0, 0]) rotate([90, 0, 90]) linear_extrude(2 * W)
+      polygon([[ylt, back_t + lip_d], [ylt + wedge_h, back_t], [plate_h + 1, back_t], [plate_h + 1, back_t + lip_d + 1], [ylt, back_t + lip_d + 1]]);
+    mount_cuts();
   }
 }
 

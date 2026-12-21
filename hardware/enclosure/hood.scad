@@ -9,7 +9,9 @@ drain_pos = [-8, 22];        // [x, z] of the drain hole in the bottom wall
 assert(norm(sma_pos() - chip_ant_pos()) >= 10 + 8 / cos(30) / 2,
        "antenna socket too close to the board's chip antenna");
 
-module sma_hole_profile() { rotate(180) teardrop2d(sma_hole_d); }   // (x, z) frame, point toward -Z
+// point cut flat 0.3 mm above the circle so the bulkhead's O-ring covers the whole hole
+sma_cap = sma_hole_d / 2 + 0.3;
+module sma_hole_profile() { rotate(180) teardrop2d(sma_hole_d, sma_cap); }   // (x, z) frame, point toward -Z
 function grommet_slot() = [2 * Rg, cable_z + Rg - hood_z0];
 
 // half-space below the sloped plane through y0 at the hood's back edge
@@ -64,7 +66,7 @@ module hood() {
       sma_boss();
     }
     // RP-SMA bulkhead (closed by the blanking plug when no antenna is fitted)
-    teardrop_y(sma_hole_d, sma_x, sma_z, sma_pos().y - 1, outer_top(sma_z - 7) + 1, up = -1);
+    teardrop_y(sma_hole_d, sma_x, sma_z, sma_pos().y - 1, outer_top(sma_z - 7) + 1, up = -1, cap = sma_cap);
     // screws from below, heads in counterbores
     for (x = screw_xs) {
       teardrop_y(3.4, x, screw_z, -1, bottom_t + 1, up = -1);

@@ -11,6 +11,7 @@ import trimesh
 OVERHANG_NZ = -0.7071   # face normals steeper than 45 deg below horizontal
 BED_TOL = 0.2           # faces this close to the bed rest on it
 FIRST_LAYER_RECESS = 1.0  # shallow recesses in the bed face (logo) bridge fine
+MAX_BRIDGE = 3.0        # flat ceilings no wider than this bridge fine (capped teardrops)
 
 
 def load(path):
@@ -35,6 +36,19 @@ def main():
     nz = m.face_normals[:, 2]
     zmin = m.vertices[m.faces][:, :, 2].min(axis=1)
     bad = (nz < OVERHANG_NZ) & (zmin > bed + FIRST_LAYER_RECESS)
+    # allow short bridges: a flat ceiling whose connected patch is <= MAX_BRIDGE
+    # wide in x or y prints across without support
+    flat = bad & (nz < -0.999)
+    if flat.any():
+        idx = np.nonzero(flat)[0]
+        adj = m.face_adjacency
+        keep = flat[adj[:, 0]] & flat[adj[:, 1]]
+        groups = trimesh.graph.connected_components(adj[keep], nodes=idx, min_len=1)
+        for g in groups:
+            pts = m.vertices[m.faces[g]].reshape(-1, 3)
+            ext = pts.max(axis=0) - pts.min(axis=0)
+            if min(ext[0], ext[1]) <= MAX_BRIDGE:
+                bad[g] = False
     if bad.any():
         area = m.area_faces[bad].sum()
         lo = zmin[bad].min() - bed

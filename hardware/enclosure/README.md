@@ -13,7 +13,8 @@ plate, like a roof. Every gap between the two faces backward or downward,
 and a lip at the top of the plate covers the top joint. Water running down
 the hood or the wall goes past the joint instead of into it. A split rubber
 (TPU) grommet seals the cable entry, and a small drain hole lets out any
-condensation.
+condensation. The mounting screws and cable ties sit on tabs above and below
+the hood, so no hole leads into the electronics.
 
 ## What you need
 
@@ -25,7 +26,7 @@ condensation.
 | 1 | `stl/blank_plug.stl` | closes the antenna hole; TPU or ASA/PETG |
 | 2 | M3 × 12 screws | cap head (ISO 4762) or pan head, head up to 5.6 mm wide |
 | 2 | M3 hex nuts | 5.5 mm across flats (DIN 934) |
-| 2 | ~4 mm countersunk screws + wall plugs | for wall/fence mounting, *or* |
+| 2–3 | ~4 mm countersunk screws (+ wall plugs) | for a wall or fence, *or* |
 | 2 | cable ties, up to 5 mm wide | for a pole or railing |
 | 1 | USB-C cable, 3–5 mm thick | and a USB power supply (5 V, 1 A is plenty) |
 | — | *optional:* 2.4 GHz antenna kit | IPEX (U.FL) to RP-SMA bulkhead pigtail (~15 cm) + RP-SMA antenna, see [External antenna](#external-antenna-optional) |
@@ -53,24 +54,24 @@ need the board settings changed; see [Customising](#customising).
    the hole on top of the hood from outside until it clicks. With one, see
    [External antenna](#external-antenna-optional).
 2. **Nuts.** Drop an M3 nut into each pocket at the bottom of the plate (they
-   open toward the front).
-3. **Mount the plate**, upright with the rain lip at the top:
-   - *wall or fence:* put two countersunk screws into the wall 43.5 mm apart,
-     one above the other (at default settings; a longer `plug_len` moves the
-     upper keyhole up). Hang the plate on them through the big round holes
-     and let it slide down onto the slots.
-   - *upright pole:* run cable ties through the narrow upright slots, one
-     left and one right of centre, around the pole.
-   - *horizontal railing:* use the wide slots that sit one above the other,
-     so the ties run up and down around the rail.
+   open toward the front) and push it all the way back.
+3. **Mount the plate** upright, the rain lip at the top. It has a tab above
+   the lip and one below the bay:
+   - *wall or fence:* hold the plate in place and drive countersunk ~4 mm
+     screws through the holes in the tabs (one at the top, two at the bottom).
+   - *upright pole:* run cable ties around the pole through the narrow slots
+     at the left and right ends of each tab.
+   - *horizontal railing:* use the pairs of wide slots that sit one above the
+     other in each tab, so the ties run up and down around the rail.
 4. **Board.** Slide the board into the rails from below, chip side facing
    you and USB-C at the bottom, until it stops.
-5. **Cable.** Plug the USB-C cable into the board. Lay the cable into the
-   channel of both grommet halves and close them around it. Push the grommet
-   into the slot at the back of the hood's bottom: drip lip outside, flange
-   inside.
+5. **Cable and grommet.** Plug the USB-C cable into the board. Close the two
+   grommet halves around the cable just below the plug and hook the grommet
+   onto the tongue at the bottom of the plate. The tongue sits in the
+   grommet's groove, between the drip lip below and the flange above.
 6. **Hood.** Push the hood straight onto the plate from the front, over the
-   rim. The plate's tongue closes the grommet slot and squeezes the grommet.
+   rim. The slot in its bottom slides around the grommet's groove, and the
+   grommet ends up squeezed between the hood and the tongue.
 7. **Screws.** Put two M3 × 12 screws up through the bottom of the hood into
    the nuts. Snug, not tight.
 8. **Drip loop.** Let the cable hang down below the case before it goes
@@ -113,6 +114,8 @@ Then:
 1. Take the blanking plug out (or leave it off).
 2. Push the RP-SMA bulkhead up through the hood's top hole, O-ring on the
    outside. Washer and nut go on the inside; tighten with a small spanner.
+   Hold the bulkhead still while you screw the antenna on, so the thin coax
+   inside doesn't get twisted.
 3. Clip the IPEX end onto the board's socket and coil the spare cable in the
    space to the left of the board. That way the hood can come off without
    unplugging the antenna.
@@ -127,7 +130,7 @@ OpenSCAD use *Window → Customizer*, then *File → Export* each part with
 | Setting | Default | When to change it |
 |---|---|---|
 | `cable_d` | 4 | your USB-C cable's thickness (3–5 mm) |
-| `plug_len` | 30 | length of your USB-C plug's moulded grip (20–45 mm); longer makes the case taller |
+| `plug_len` | 30 | room for your USB-C plug's moulded grip: its length or more (24–45 mm). A shorter grip is fine, the cable just runs straight; a longer one needs a bigger value (the case gets taller) |
 | `fit` | 0.3 | parts too tight → raise (up to 0.6); rattly → lower (down to 0.15) |
 | `grommet_interference` | 0.4 | how hard the grommet is squeezed |
 | `glow_spot` | true | thin spot in the front so the LED shows |
@@ -139,12 +142,24 @@ OpenSCAD use *Window → Customizer*, then *File → Export* each part with
 `tools/build.sh` exports the STLs to `stl/`, the pictures to `img/`, and runs
 every check. `tools/build.sh --quick` only runs the checks:
 
-- **fit checks** (`checks.scad`): parts that must not collide really don't.
-  That covers board in rails, hood over plate (at `fit` 0.2, 0.3 and 0.5),
-  plug, antenna bulkhead and coil, screw paths, grommet squeeze and the
-  blanking plug. All of them are re-run at the extreme cable sizes.
+- **fit checks** (`checks.scad`):
+  - Parts that must not collide really don't: board in its rails, plug,
+    hood over plate, antenna bulkhead and cable coil, screw paths, blanking
+    plug.
+  - The board's whole slide into its rails is clear.
+  - The hood really overlaps the rim, at `fit` 0.2, 0.3 and 0.5.
+  - The grommet is squeezed by both the hood and the plate, within tight
+    limits.
+  - A plug grip 2 mm too long still clears the grommet.
+  - The antenna hole stays inside what a bulkhead's O-ring covers.
+  - No hole leads into the electronics bay.
+  - The mounting screws fit, hold, and can be reached with the case closed.
+  - The collision checks are re-run at the extremes: a 40 mm grip with a
+    5 mm cable, a 3 mm cable, `plug_len` 24, and `fit` 0.15 and 0.6.
+  - A misspelled check name fails rather than passing.
 - **mesh checks** (`tools/check_mesh.py`): every STL is watertight and has no
-  overhang steeper than 45° in its print orientation.
+  overhang steeper than 45° in its print orientation. The only exceptions are
+  flat bridges up to 3 mm wide and recesses within 1 mm of the bed.
 
 It needs OpenSCAD (a 2025+ development snapshot) and `uv`. Set
 `OPENSCAD=/path/to/openscad` if it isn't in `/Applications/OpenSCAD.app`.

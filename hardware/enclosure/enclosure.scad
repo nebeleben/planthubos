@@ -15,8 +15,9 @@ fit = 0.3; // [0.15:0.05:0.6]
 /* [Cable] */
 // Diameter of your USB-C cable
 cable_d = 4; // [3:0.1:5]
-// Length of the USB-C plug's moulded grip (measure yours)
-plug_len = 30; // [20:1:45]
+// Room for the USB-C plug's moulded grip: your grip's length or more
+// (a shorter grip just leaves straight cable; below 24 the board can't slide in)
+plug_len = 30; // [24:1:45]
 plug_w = 12.4;
 plug_t = 6.5;
 // How much the TPU grommet is squeezed (per side)
@@ -39,6 +40,8 @@ joint_gap = 0.5;   // gap between hood back edge and back panel
 rim_t = 2;         // plate rim thickness
 slope = 3;         // hood top slopes forward (deg), sheds rain
 lip_h = 3.5;       // plate rain lip height above the hood (not = corner_r: avoids slivers)
+wedge_h = 3;       // the lip's top slopes forward over this height, so rain runs off
+tab_h = 12;        // mounting tabs below the hood and above the lip
 lip_d = 5.5;       // rain lip reach from the back panel
 corner_r = 3;      // outline corner radius
 chamfer = 1;       // front edge chamfer
@@ -54,9 +57,9 @@ usbc_axis_h = 1.6;     // USB-C centre above the PCB front face
 led_off = [3.5, 13.9];
 ipex_off = [4.0, 20.3];
 chip_off = [10.9, 21.1];
-board_x = 2;           // board centre X (offset right, away from the SMA)
+board_x = 0;           // board centre X: centred, so it slides in between the screw blocks
 pcb_standoff = 5;      // PCB back face in front of the back panel
-plug_bottom = 7;       // Y of the plug grip's lower end
+plug_bottom = 10;      // Y of the plug grip's lower end (3.5 mm of straight cable above the grommet)
 head_room = 13.5;      // inside height above the PCB top
 
 /* [Antenna] */
@@ -80,7 +83,8 @@ inner_front_z = depth - wall;
 inner_top_back = pcb_y0 + pcb_h + head_room;
 function inner_top(z) = inner_top_back - (z - hood_z0) * tan(slope);
 function outer_top(z) = inner_top(z) + wall / cos(slope);
-plate_h = outer_top(hood_z0) + fit + lip_h;
+lip_y0 = outer_top(hood_z0) + fit;               // underside of the rain lip
+plate_h = lip_y0 + lip_h + wedge_h + tab_h;      // top of the upper mounting tab
 Rg = cable_d / 2 + 2.5;                         // grommet seat radius
 screw_xs = [-(W / 2 - 9), W / 2 - 9];
 screw_z = back_t + 5.5;   // counterbore teardrop stays clear of the hood back edge
@@ -89,7 +93,7 @@ rim_top_y = inner_top(rim_front_z) - fit;
 
 assert(cable_d >= 3 && cable_d <= 5, "cable_d must be 3..5 mm");
 assert(fit >= 0.15 && fit <= 0.6, "fit must be 0.15..0.6 mm");
-assert(plug_len >= 20 && plug_len <= 45, "plug_len must be 20..45 mm");
+assert(plug_len >= 24 && plug_len <= 45, "plug_len must be 24..45 mm (a shorter grip is fine with 24)");
 
 // ---------- shared helpers ----------
 // rounded-rectangle outline of plate and hood, bottom at y = 0
@@ -97,10 +101,18 @@ module outline2d(h) { translate([-W / 2, 0]) offset(r = corner_r) offset(delta =
 // teardrop, point toward +Y: prints a horizontal hole without supports
 // (sides at 50 deg from horizontal, so they stay clear of the 45 deg limit)
 td_a = 50;
-module teardrop2d(d) { r = d / 2; hull() { circle(r); polygon([[-r * sin(td_a), r * cos(td_a)], [0, r / cos(td_a)], [r * sin(td_a), r * cos(td_a)]]); } }
+// cap: cut the point flat this far from the centre (a short bridge; keeps a
+// sealing face such as an O-ring able to cover the whole hole)
+module teardrop2d(d, cap = 0) {
+  r = d / 2;
+  intersection() {
+    hull() { circle(r); polygon([[-r * sin(td_a), r * cos(td_a)], [0, r / cos(td_a)], [r * sin(td_a), r * cos(td_a)]]); }
+    if (cap > 0) translate([-d, -d]) square([2 * d, d + cap]);
+  }
+}
 // hole along Y from y0 to y1 at (x, z); point toward model +Z (up = 1) or -Z (up = -1)
-module teardrop_y(d, x, z, y0, y1, up = 1) {
-  translate([x, y1, z]) rotate([90, 0, 0]) linear_extrude(y1 - y0) rotate(up > 0 ? 0 : 180) teardrop2d(d);
+module teardrop_y(d, x, z, y0, y1, up = 1, cap = 0) {
+  translate([x, y1, z]) rotate([90, 0, 0]) linear_extrude(y1 - y0) rotate(up > 0 ? 0 : 180) teardrop2d(d, cap);
 }
 
 include <ref_models.scad>
