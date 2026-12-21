@@ -48,3 +48,10 @@ module all_refs() {
   color("gold") ref_sma();
   color("black") ref_coil();
 }
+
+// M3 nuts (5.5 AF x 2.4) where the plate's pockets hold them
+function nut_y0() = bottom_t + fit + 3;
+module ref_nuts() {
+  for (x = screw_xs) translate([x, nut_y0() + 0.1, screw_z]) rotate([-90, 0, 0])
+    cylinder(d = 5.5 / cos(30), h = 2.4, $fn = 6);
+}

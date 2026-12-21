@@ -38,7 +38,7 @@ overlap = 6;       // how far the hood slides over the plate rim
 joint_gap = 0.5;   // gap between hood back edge and back panel
 rim_t = 2;         // plate rim thickness
 slope = 3;         // hood top slopes forward (deg), sheds rain
-lip_h = 3;         // plate rain lip height above the hood
+lip_h = 3.5;       // plate rain lip height above the hood (not = corner_r: avoids slivers)
 lip_d = 5.5;       // rain lip reach from the back panel
 corner_r = 3;      // outline corner radius
 chamfer = 1;       // front edge chamfer
@@ -91,6 +91,20 @@ assert(cable_d >= 3 && cable_d <= 5, "cable_d must be 3..5 mm");
 assert(fit >= 0.15 && fit <= 0.6, "fit must be 0.15..0.6 mm");
 assert(plug_len >= 20 && plug_len <= 45, "plug_len must be 20..45 mm");
 
+// ---------- shared helpers ----------
+// rounded-rectangle outline of plate and hood, bottom at y = 0
+module outline2d(h) { translate([-W / 2, 0]) offset(r = corner_r) offset(delta = -corner_r) square([W, h]); }
+// teardrop, point toward +Y: prints a horizontal hole without supports
+// (sides at 50 deg from horizontal, so they stay clear of the 45 deg limit)
+td_a = 50;
+module teardrop2d(d) { r = d / 2; hull() { circle(r); polygon([[-r * sin(td_a), r * cos(td_a)], [0, r / cos(td_a)], [r * sin(td_a), r * cos(td_a)]]); } }
+// hole along Y from y0 to y1 at (x, z); point toward model +Z (up = 1) or -Z (up = -1)
+module teardrop_y(d, x, z, y0, y1, up = 1) {
+  translate([x, y1, z]) rotate([90, 0, 0]) linear_extrude(y1 - y0) rotate(up > 0 ? 0 : 180) teardrop2d(d);
+}
+
 include <ref_models.scad>
+include <plate.scad>
 
 if (part == "refs") all_refs();
+if (part == "plate") plate();

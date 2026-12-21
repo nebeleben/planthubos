@@ -47,10 +47,13 @@ part_stl() {
 
 # ---- checks (added task by task) ----
 check board_vs_plate empty
+check board_shifted_vs_plate empty
+check plug_vs_plate empty
+check nut_in_pocket empty
 
 # ---- part meshes ----
 OUT="$TMP"; [ $QUICK = 0 ] && { OUT=stl; mkdir -p stl; }
-PARTS=${PARTS:-}
+PARTS=${PARTS:-plate}
 for p in $PARTS; do part_stl "$p" "$OUT"; done 2>/dev/null
 
 echo "---- $((N-FAIL))/$N passed"
