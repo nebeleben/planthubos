@@ -5,6 +5,7 @@ export function NetworkTab() {
   const [networks, setNetworks] = useState(null)
   const [ssid, setSsid] = useState('')
   const [password, setPassword] = useState('')
+  const [hostname, setHostname] = useState('planthub')   // until the hub says
   const [state, setState] = useState('idle') // idle | scanning | joining | sent | error | unauth
 
   async function scan() {
@@ -25,6 +26,9 @@ export function NetworkTab() {
     e.preventDefault()
     setState('joining')
     try {
+      // Before joining: the hub leaves this network the moment it switches.
+      const status = await fetch('/api/v1/status').then((r) => r.json()).catch(() => ({}))
+      setHostname(status.hostname ?? 'planthub')
       const res = await fetch('/api/v1/wifi', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...authHeaders() },
@@ -43,9 +47,11 @@ export function NetworkTab() {
         <h2>Joining "{ssid}"...</h2>
         <p>
           The hub is switching to your WiFi. Reconnect your device to that network,
-          then find the hub at <code>http://planthub.local</code> (or check your
-          router for its IP). If the hub cannot join, the PlantHub access point
-          reappears after ~30 seconds.
+          then try <code>http://{hostname}.lan</code> or
+          {' '}<code>http://{hostname}.fritz.box</code>. If neither opens, look for
+          {' '}<code>{hostname}</code> in your router's device list and use its IP.
+          If the hub cannot join, the PlantHub access point reappears after
+          ~30 seconds.
         </p>
       </div>
     )

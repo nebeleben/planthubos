@@ -18,6 +18,8 @@ section has the details.
 - The hub registers with your router as `planthub-<name>` instead of `planthub`,
   so several hubs can be told apart. **An old `planthub.lan` bookmark stops
   working**: use the new name.
+- Setup now ends with an address that works. Before, it told you to open
+  `planthub.local`, which never did.
 - For your own integrations: a permanent `hub_id` in `/api/v1/status` and a
   `stale` flag for every plant in `/api/v1/plants`.
 - With the hub's clock not set, a reading from before a restart no longer claims
