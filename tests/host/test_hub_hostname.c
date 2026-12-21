@@ -27,6 +27,12 @@ int main(void)
     expect("", "planthub");
     expect("ab cd!", "planthub-abcd");                /* defensive: drop anything else */
     expect("123456789012345", "planthub-123456789012345"); /* 15-char max name fits */
+    /* hub id: the WiFi MAC, lower-case hex -- survives a rename */
+    char id[HUB_ID_LEN + 1];
+    const uint8_t mac[6] = { 0x7c, 0x4f, 0xad, 0xd1, 0xb6, 0x9c };
+    hub_id_from_mac(mac, id);
+    if (strcmp(id, "7c4fadd1b69c") != 0) { printf("hub id %s\n", id); assert(0); }
+
     printf("test_hub_hostname: OK\n");
     return 0;
 }

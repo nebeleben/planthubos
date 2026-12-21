@@ -10,6 +10,10 @@ $CC -Wall -Wextra -Werror -I../../components/app_config/include \
     test_hub_hostname.c ../../components/app_config/hub_hostname.c -o test_hub_hostname
 ./test_hub_hostname
 
+$CC -Wall -Wextra -Werror -I../../components/data_core/include \
+    test_freshness.c -o test_freshness
+./test_freshness
+
 $CC -Wall -Wextra -Werror -I../../components/wifi_manager/include \
     test_wifi_fsm.c ../../components/wifi_manager/wifi_fsm.c -o test_wifi_fsm
 ./test_wifi_fsm
@@ -50,7 +54,7 @@ $CC -Wall -Wextra -Werror -I../../components/integrations/include \
     test_lineproto.c ../../components/integrations/lineproto.c -o test_lineproto
 ./test_lineproto
 
-$CC -Wall -Wextra -Werror -I../../components/integrations/include \
+$CC -Wall -Wextra -Werror -I../../components/integrations/include -I../../components/data_core/include \
     test_mqtt_json.c ../../components/integrations/mqtt_json.c -o test_mqtt_json
 ./test_mqtt_json
 
