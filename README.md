@@ -62,9 +62,12 @@ page. Updates after that happen over the air from the hub's own web page.
 - **ESP32 is 2.4 GHz only.** The hub cannot see or join a 5 GHz-only
   network. If your router merges both bands under one name, that's fine —
   just make sure 2.4 GHz is enabled.
-- **Hub joins WiFi, but you can't find its page**: it has no fixed name on
-  your network yet — look up its IP in your router's device list (it shows
-  up as `PlantHub-XXXX`).
+- **Hub joins WiFi, but you can't find its page**: it registers with your
+  router as `planthub-<name>`: `planthub-xxxx` for a new hub (the last four
+  characters of its `PlantHub-XXXX` setup network), or e.g. `planthub-garden`
+  once you've named it `garden`. Many routers then answer
+  `http://planthub-xxxx.lan` or `http://planthub-xxxx.fritz.box`; if yours
+  doesn't, look the hub up by that name in the router's device list.
 - **A node never pairs**: usually channels. If your router sits on channel
   12 or 13 and you flashed the **us** build, the node is not allowed to
   transmit there and can never find the hub — use the right region build,

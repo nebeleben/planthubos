@@ -1,6 +1,7 @@
 #include "wifi_manager.h"
 #include "wifi_fsm.h"
 #include "app_config.h"
+#include "hub_hostname.h"
 #include "esp_wifi.h"
 #include "esp_event.h"
 #include "esp_netif.h"
@@ -104,6 +105,18 @@ esp_err_t wifi_manager_start(void)
      * ever starts (see main.c). */
     s_sta_netif = esp_netif_create_default_wifi_sta();
     s_ap_netif = esp_netif_create_default_wifi_ap();
+    /* DHCP hostname "planthub-<hub name>", so several hubs on one network
+     * don't all register as "planthub" (sdkconfig's fallback). Set before
+     * esp_wifi_start() so the first DHCP request already carries it; a
+     * rename reboots, so it is fixed for the life of the boot. Static: older
+     * esp_netif keeps the pointer rather than a copy. */
+    static char hostname[HUB_HOSTNAME_MAX];
+    char name[16];
+    app_config_hub_name(name);
+    hub_hostname(name, hostname);
+    esp_err_t herr = esp_netif_set_hostname(s_sta_netif, hostname);
+    if (herr != ESP_OK) ESP_LOGW(TAG, "set hostname %s: %s", hostname, esp_err_to_name(herr));
+    else ESP_LOGI(TAG, "hostname %s", hostname);
     wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
     ESP_ERROR_CHECK(esp_wifi_init(&init));
     ESP_ERROR_CHECK(esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_wifi_event, NULL));
