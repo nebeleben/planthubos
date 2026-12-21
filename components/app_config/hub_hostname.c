@@ -1,6 +1,7 @@
 #include "hub_hostname.h"
 
 #include <ctype.h>
+#include <stdio.h>
 #include <string.h>
 #include <strings.h>
 
@@ -28,4 +29,10 @@ void hub_hostname(const char *hub_name, char out[HUB_HOSTNAME_MAX])
         strcat(out, "-");
         strcat(out, suffix);
     }
+}
+
+void hub_id_from_mac(const uint8_t mac[6], char out[HUB_ID_LEN + 1])
+{
+    snprintf(out, HUB_ID_LEN + 1, "%02x%02x%02x%02x%02x%02x",
+             mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
 }

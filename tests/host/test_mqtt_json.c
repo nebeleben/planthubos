@@ -12,12 +12,6 @@ int main(void)
     const char *H = "PlantHub-B69C";
     const char *ID = "7c4fadd1b69c";
 
-    /* hub id: the WiFi MAC, lower-case hex -- survives a hub rename */
-    char hid[MQTT_HUB_ID_LEN + 1];
-    const uint8_t mac[6] = { 0x7c, 0x4f, 0xad, 0xd1, 0xb6, 0x9c };
-    mqtt_hub_id(mac, hid);
-    assert(strcmp(hid, ID) == 0);
-
     /* state/status topics stay on the hub name (unchanged) */
     assert(mqtt_topic_state(t, sizeof t, H, 7));
     assert(strcmp(t, "planthub/PlantHub-B69C/plant/7/state") == 0);

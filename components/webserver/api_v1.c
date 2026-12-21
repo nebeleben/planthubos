@@ -128,11 +128,13 @@ static esp_err_t health_get(httpd_req_t *req)
 
 static esp_err_t status_get(httpd_req_t *req)
 {
-    char name[16], ip[16];
+    char name[16], ip[16], hub_id[HUB_ID_LEN + 1];
     app_config_hub_name(name);
+    app_config_hub_id(hub_id);
     wifi_manager_get_ip(ip);
     swarm_role_t role = swarm_store_role();
     cJSON *root = cJSON_CreateObject();
+    cJSON_AddStringToObject(root, "hub_id", hub_id);   /* permanent; name can change */
     cJSON_AddStringToObject(root, "name", name);
     cJSON_AddStringToObject(root, "version", FW_VERSION);
     cJSON_AddBoolToObject(root, "ap_mode", wifi_manager_is_ap_mode());

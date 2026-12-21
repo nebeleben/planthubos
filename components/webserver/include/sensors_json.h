@@ -42,7 +42,9 @@ cJSON *sensor_json(const sensor_entry_t *e);
 cJSON *probe_json(const sensor_entry_t *e, uint8_t plant_id, uint32_t now_uptime_s);
 
 /* Builds the JSON object for one row of GET /api/v1/plants: {id, name,
- * temp, moisture, lux, conductivity, battery, last_seen_s, probe}.
+ * temp, moisture, lux, conductivity, battery, last_seen_s, stale, probe}.
+ * stale: true when the values must not be taken as current -- last_seen_s
+ * is null or at least READING_STALE_AFTER_S (2 h, freshness.h).
  *
  * Values come from `snap` (the current registry_find() lookup of the
  * plant's assigned mac) whenever that lookup succeeds -- last_seen_s is
@@ -52,7 +54,8 @@ cJSON *probe_json(const sensor_entry_t *e, uint8_t plant_id, uint32_t now_uptime
  * case) values fall back to plants_last_values()'s ring-tail read, with
  * last_seen_s an age off now_epoch (wall-clock, since the cached record's
  * timestamp is itself a resolved epoch, not an uptime value) -- null
- * throughout when there is no history at all yet.
+ * throughout when there is no history at all yet. last_seen_s is also null
+ * in that fallback while the hub's clock isn't set: the age is unknown.
  *
  * "probe" mirrors the probe pool's diagnostics shape (mac/battery/rssi/via)
  * minus last_seen_s/plant_id (redundant at this nesting level): null when

@@ -40,7 +40,6 @@
 #include "esp_event.h"
 #include "esp_log.h"
 #include "esp_timer.h"
-#include "esp_mac.h"
 #include "esp_app_desc.h"
 #include "timekeeper.h"
 #include "wifi_manager.h"
@@ -97,7 +96,7 @@ typedef struct {
 static esp_mqtt_client_handle_t s_client;
 static QueueHandle_t            s_queue;      /* items: mqtt_pub_msg_t */
 static char                     s_hub[16];
-static char                     s_hub_id[MQTT_HUB_ID_LEN + 1];
+static char                     s_hub_id[HUB_ID_LEN + 1];
 
 /* Clean break from the v1.0.x discovery format: bit n set = the broker still
  * holds this hub's own pre-fix configs for plant n. Set by the event handler
@@ -439,9 +438,7 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_
 static esp_err_t start_mqtt(const integr_config_t *cfg)
 {
     app_config_hub_name(s_hub);
-    uint8_t mac[6];
-    esp_read_mac(mac, ESP_MAC_WIFI_STA);
-    mqtt_hub_id(mac, s_hub_id);
+    app_config_hub_id(s_hub_id);
 
     s_queue = xQueueCreate(MQTT_PUB_QUEUE_DEPTH, sizeof(mqtt_pub_msg_t));
     if (!s_queue) {

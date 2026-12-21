@@ -111,6 +111,13 @@ void app_config_hub_name(char out[16])
     strlcpy(out, s_hub_name, 16);
 }
 
+void app_config_hub_id(char out[HUB_ID_LEN + 1])
+{
+    uint8_t mac[6];
+    esp_read_mac(mac, ESP_MAC_WIFI_STA);
+    hub_id_from_mac(mac, out);
+}
+
 /* Restricted to [A-Za-z0-9_-]: the name becomes the setup-AP SSID and the
  * MQTT topic segment, so no spaces and none of MQTT's '/', '+', '#'.
  * Empty string clears back to the MAC-derived default. */

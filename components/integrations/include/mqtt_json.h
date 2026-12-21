@@ -2,12 +2,13 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include "freshness.h"
 
 /* MQTT topics and payloads, incl. Home Assistant discovery. Pure string
  * building, no ESP-IDF, so it runs in host tests (tests/host/test_mqtt_json.c).
  *
- * Identity: hub is the hub NAME ("PlantHub-B69C"; renameable), hub_id the
- * hub's WiFi MAC as 12 lower-case hex chars (never changes). State/status
+ * Identity: hub is the hub NAME ("PlantHub-B69C"; renameable), hub_id its
+ * permanent id (app_config_hub_id(), the WiFi MAC in hex). State/status
  * topics use the name -- readable, and HA follows a rename because every
  * config is republished with the new topics under the same unique ids.
  * Everything HA keys on (unique ids, device ids, discovery topics) uses
@@ -15,10 +16,8 @@
  *
  * All builders return false if the result would not fit in cap. */
 
-#define MQTT_HUB_ID_LEN      12
-#define MQTT_EXPIRE_AFTER_S  7200   /* a reading older than 2 h shows as unavailable in HA */
-
-void mqtt_hub_id(const uint8_t mac[6], char out[MQTT_HUB_ID_LEN + 1]);
+/* a reading older than 2 h shows as unavailable in HA */
+#define MQTT_EXPIRE_AFTER_S  READING_STALE_AFTER_S
 
 bool mqtt_topic_state(char *out, size_t cap, const char *hub, uint8_t plant_id);
 /*   -> "planthub/<hub>/plant/<id>/state"      (NOT retained)               */

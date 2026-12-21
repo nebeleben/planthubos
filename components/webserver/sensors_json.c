@@ -1,4 +1,5 @@
 #include "sensors_json.h"
+#include "freshness.h"
 #include "app_config.h"
 #include "swarm_store.h"
 #include "plants.h"
@@ -106,6 +107,13 @@ cJSON *probe_json(const sensor_entry_t *e, uint8_t plant_id, uint32_t now_uptime
 
 /* ---------------- plant_json() -- GET /api/v1/plants ---------------- */
 
+static void add_age_fields(cJSON *o, bool known, uint32_t age)
+{
+    if (known) cJSON_AddNumberToObject(o, "last_seen_s", age);
+    else cJSON_AddNullToObject(o, "last_seen_s");
+    cJSON_AddBoolToObject(o, "stale", reading_is_stale(known, age));
+}
+
 cJSON *plant_json(const plant_entry_t *p, const registry_t *snap,
                    uint32_t now_uptime_s, uint32_t now_epoch)
 {
@@ -121,7 +129,7 @@ cJSON *plant_json(const plant_entry_t *p, const registry_t *snap,
         add_reading_fields(o, &e->latest);
         if (e->latest.has_battery) cJSON_AddNumberToObject(o, "battery", e->latest.battery_pct);
         else cJSON_AddNullToObject(o, "battery");
-        cJSON_AddNumberToObject(o, "last_seen_s", age_s(now_uptime_s, e->last_seen_s));
+        add_age_fields(o, true, age_s(now_uptime_s, e->last_seen_s));
         cJSON_AddItemToObject(o, "probe", probe_core_json(e));
         return o;
     }
@@ -150,14 +158,16 @@ cJSON *plant_json(const plant_entry_t *p, const registry_t *snap,
         else cJSON_AddNullToObject(o, "conductivity");
         if (battery_pct != STORAGE_U8_NONE) cJSON_AddNumberToObject(o, "battery", battery_pct);
         else cJSON_AddNullToObject(o, "battery");
-        cJSON_AddNumberToObject(o, "last_seen_s", age_s(now_epoch, epoch));
+        uint32_t age = 0;
+        bool known = reading_age(now_epoch, epoch, &age);
+        add_age_fields(o, known, age);
     } else {
         cJSON_AddNullToObject(o, "temp");
         cJSON_AddNullToObject(o, "moisture");
         cJSON_AddNullToObject(o, "lux");
         cJSON_AddNullToObject(o, "conductivity");
         cJSON_AddNullToObject(o, "battery");
-        cJSON_AddNullToObject(o, "last_seen_s");
+        add_age_fields(o, false, 0);
     }
 
     if (p->mac_valid) {

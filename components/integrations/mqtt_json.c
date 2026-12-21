@@ -26,12 +26,6 @@ static void ap(buf_t *b, const char *fmt, ...)
 
 static bool fmt_ok(int n, size_t cap) { return n >= 0 && (size_t)n < cap; }
 
-void mqtt_hub_id(const uint8_t mac[6], char out[MQTT_HUB_ID_LEN + 1])
-{
-    snprintf(out, MQTT_HUB_ID_LEN + 1, "%02x%02x%02x%02x%02x%02x",
-             mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
-}
-
 bool mqtt_topic_state(char *out, size_t cap, const char *hub, uint8_t plant_id)
 {
     return fmt_ok(snprintf(out, cap, "planthub/%s/plant/%u/state", hub, (unsigned)plant_id), cap);

@@ -78,6 +78,21 @@ at the new entities. Plant states on MQTT are no longer retained; the new
 renamed the hub at some point, entries from before the rename can stay behind:
 delete the `homeassistant/sensor/planthub_plant_…` topics on the broker by hand.
 
+## Building your own integration
+
+The hub answers plain HTTP on your network. Reading needs no login:
+
+- `GET /api/v1/status`: about the hub. Use `hub_id` to recognise it (it never
+  changes); `name` changes when the hub is renamed.
+- `GET /api/v1/plants`: every plant with `temp` (°C), `moisture` (%), `lux`,
+  `conductivity` (µS/cm) and `battery` (%). `last_seen_s` is the age of the
+  reading in seconds, and `stale` is `true` once it is 2 hours old or its age is
+  unknown.
+
+A value can be `null`, for example shortly after a restart until the probe has
+sent it again: keep the last one you had. A plant without a name has
+`"name": ""`. Once a minute is often enough to ask.
+
 ## Troubleshooting
 
 **WiFi first.** Almost every setup problem is one of these:
