@@ -16,6 +16,7 @@
 #include "integrations.h"
 #include "espnow_link.h"
 #include "cJSON.h"
+#include "esp_app_desc.h"
 #include "esp_littlefs.h"
 #include "esp_ota_ops.h"
 #include "nvs_flash.h"
@@ -29,7 +30,6 @@
 #include <stdlib.h>
 
 static const char *TAG = "api_v1";
-#define FW_VERSION "1.0.0"
 
 /* Shared by sensors_get() and plants_get() below (final M8 review, L5):
  * each used to hold its own private `static registry_t` + `static
@@ -128,15 +128,17 @@ static esp_err_t health_get(httpd_req_t *req)
 
 static esp_err_t status_get(httpd_req_t *req)
 {
-    char name[16], ip[16], hub_id[HUB_ID_LEN + 1];
+    char name[16], ip[16], hub_id[HUB_ID_LEN + 1], hostname[HUB_HOSTNAME_MAX];
     app_config_hub_name(name);
+    hub_hostname(name, hostname);
     app_config_hub_id(hub_id);
     wifi_manager_get_ip(ip);
     swarm_role_t role = swarm_store_role();
     cJSON *root = cJSON_CreateObject();
     cJSON_AddStringToObject(root, "hub_id", hub_id);   /* permanent; name can change */
     cJSON_AddStringToObject(root, "name", name);
-    cJSON_AddStringToObject(root, "version", FW_VERSION);
+    cJSON_AddStringToObject(root, "hostname", hostname);   /* as the router knows it */
+    cJSON_AddStringToObject(root, "version", esp_app_get_description()->version);
     cJSON_AddBoolToObject(root, "ap_mode", wifi_manager_is_ap_mode());
     cJSON_AddStringToObject(root, "ip", ip);
     cJSON_AddNumberToObject(root, "uptime_s", (double)(esp_timer_get_time() / 1000000));
