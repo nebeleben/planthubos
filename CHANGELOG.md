@@ -24,8 +24,6 @@ section has the details.
   `stale` flag for every plant in `/api/v1/plants`.
 - With the hub's clock not set, a reading from before a restart no longer claims
   to be "just now".
-- New: downloads for the ESP32-C5. A C5 used as a node can only be updated over
-  the air by a hub that is a C5 too; otherwise update it over USB.
 - New: a weatherproof case to print yourself, in `hardware/enclosure`.
 
 ## 1.0.0
