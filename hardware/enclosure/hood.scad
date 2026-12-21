@@ -4,6 +4,7 @@
 
 hood_h_big = plate_h + 20;   // outline height before the sloped top cut
 logo_y = plug_bottom + 17;
+logo_depth = 0.6;   // leaf recess depth = thickness of the multi-colour inlay (3 layers at 0.2)
 drain_pos = [-8, 22];        // [x, z] of the drain hole in the bottom wall
 
 assert(norm(sma_pos() - chip_ant_pos()) >= 10 + 8 / cos(30) / 2,
@@ -59,6 +60,9 @@ module leaf2d(s) {
   }
 }
 
+// multi-colour version: the leaf as its own part, filling the recess flush
+module logo_inlay() { translate([0, logo_y, depth - logo_depth]) linear_extrude(logo_depth) leaf2d(16); }
+
 module hood() {
   difference() {
     union() {
@@ -78,7 +82,7 @@ module hood() {
       translate([cable_x, cable_z]) circle(r = Rg);
       translate([cable_x - Rg, hood_z0 - 1]) square([2 * Rg, cable_z - hood_z0 + 1]);
     }
-    if (logo) translate([0, logo_y, depth - 0.6]) linear_extrude(1) leaf2d(16);
+    if (logo) translate([0, logo_y, depth - logo_depth]) linear_extrude(logo_depth + 1) leaf2d(16);
     if (glow_spot) translate([led_pos().x, led_pos().y, inner_front_z - 1]) cylinder(d = 5, h = 1 + wall - 0.6);
   }
 }

@@ -69,3 +69,12 @@ if (check == "mount_screw_holds")
 // a screwdriver (6 mm) reaches every mounting screw from the front with the case closed
 if (check == "mount_screws_reachable")
   intersection() { for (p = mount_screws()) translate([p.x, p.y, back_t + 0.05]) cylinder(d = 6, h = 80); union() { plate(); hood(); } }
+// multi-colour hood: the logo inlay never overlaps the hood...
+if (check == "logo_inlay_vs_hood")
+  intersection() { hood(); logo_inlay(); }
+// ...and together they fill the front face completely (no gap, flush)
+if (check == "logo_filled")
+  intersection() {
+    translate([-W, -1, depth - logo_depth + 0.05]) cube([2 * W, 200, logo_depth - 0.1]);
+    difference() { hood_envelope(); hood(); logo_inlay(); }
+  }

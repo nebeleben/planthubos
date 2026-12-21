@@ -22,6 +22,7 @@ the hood, so no hole leads into the electronics.
 |---|---|---|
 | 1 | `stl/plate.stl` | base plate, ASA or PETG |
 | 1 | `stl/hood.stl` | hood, ASA or PETG |
+| (1) | `stl/hood_logo.stl` | *optional:* the leaf in its own colour, see [Two-colour hood](#two-colour-hood-optional) |
 | 1 | `stl/grommet.stl` | two halves, **TPU 95A** |
 | 1 | `stl/blank_plug.stl` | closes the antenna hole; TPU or ASA/PETG |
 | 2 | M3 × 12 screws | cap head (ISO 4762) or pan head, head up to 5.6 mm wide |
@@ -46,6 +47,23 @@ need the board settings changed; see [Customising](#customising).
 - Layer height 0.2 mm, 3 walls, 25 % infill. Grommet: 100 % infill.
 - ASA likes an enclosed printer, and a brim on the hood helps against warping.
 - Too tight or too loose? Change `fit` (see [Customising](#customising)) and re-export.
+
+### Two-colour hood (optional)
+
+![Two-colour hood](img/hood_multicolor.png)
+
+With a multi-material printer (AMS or similar) the leaf can have its own colour.
+`stl/hood_logo.stl` fills the leaf recess flush, so the front stays flat.
+
+1. Load `hood.stl` and `hood_logo.stl` **together**, in one import (Bambu Studio,
+   OrcaSlicer and PrusaSlicer). When asked "load as a single object with multiple
+   parts?", say **yes**. The leaf then sits exactly in its recess.
+2. Give the hood one filament and the leaf part another.
+3. Print as usual. The leaf is only the first 3 layers (0.6 mm), because the hood
+   prints front-face down, so the colour changes cost little time and filament.
+
+A light leaf on a dark hood can look a little dim at 0.6 mm. A dark leaf on a
+light hood is fine.
 - The two big parts take about 2 to 2½ hours each; the small parts a few minutes.
 
 ## Assembly
