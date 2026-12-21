@@ -109,7 +109,21 @@ include <hood.scad>
 include <grommet.scad>
 include <blank_plug.scad>
 
+module assembly(explode = 0) {
+  color("#d9dcd6") plate();
+  color("green") ref_board();
+  color("dimgray") ref_plug();
+  translate([0, -explode * 0.3, explode * 0.4]) color("#f08a24") { grommet(0); grommet(1); }
+  translate([0, 0, explode]) {
+    color("#eef0ec") hood();
+    translate([0, explode * 0.4, 0]) color("#3a3d3a") blank_plug();
+  }
+}
+
 if (part == "refs") all_refs();
+// previews stand upright: model Y up, hood front toward the viewer (-Y)
+if (part == "assembly") rotate([90, 0, 0]) assembly();
+if (part == "exploded") rotate([90, 0, 0]) assembly(40);
 if (part == "plate") plate();
 // hood prints front-face down
 if (part == "hood") translate([0, 0, depth]) rotate([0, 180, 0]) hood();

@@ -80,5 +80,20 @@ OUT="$TMP"; [ $QUICK = 0 ] && { OUT=stl; mkdir -p stl; }
 PARTS=${PARTS:-plate hood grommet blank_plug}
 for p in $PARTS; do part_stl "$p" "$OUT"; done 2>/dev/null
 
+# ---- previews (full build only) ----
+if [ $QUICK = 0 ]; then
+  mkdir -p img
+  render() {  # render <part> <file> <camera rot x,y,z>
+    N=$((N+1))
+    if scad -o "img/$2" -D "part=\"$1\"" --render --imgsize=1200,900 --colorscheme=Tomorrow \
+         --autocenter --viewall --camera=0,0,0,$3,0 enclosure.scad >"$TMP/img.log" 2>&1; then
+      echo "PASS img/$2"
+    else echo "FAIL img/$2: $(grep -m1 ERROR "$TMP/img.log")"; FAIL=$((FAIL+1)); fi
+  }
+  render assembly assembly.png 60,0,30
+  render exploded exploded.png 60,0,40
+  for p in plate hood grommet blank_plug; do render "$p" "$p.png" 55,0,25; done
+fi
+
 echo "---- $((N-FAIL))/$N passed"
 [ $FAIL = 0 ]
