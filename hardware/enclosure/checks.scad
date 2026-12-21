@@ -22,3 +22,18 @@ if (check == "screw_path")
   intersection() { for (x = screw_xs) translate([x, 2, screw_z]) rotate([-90, 0, 0]) cylinder(d = 3.0, h = 12); union() { hood(); plate(); } }
 // the hood walls must still overlap the plate rim (labyrinth) on a loose printer
 if (check == "hood_overlaps_rim") intersection() { rim(); hood_envelope(); }
+// the grommet is squeezed by the hood slot and the plate tongue
+if (check == "grommet_squeeze") intersection() { union() { grommet(0); grommet(1); } union() { hood(); plate(); } }
+// the cable still passes the grommet
+if (check == "cable_vs_grommet")
+  intersection() { translate([cable_x, -10, cable_z]) rotate([-90, 0, 0]) cylinder(d = cable_d - 0.2, h = 30); union() { grommet(0); grommet(1); } }
+// the grommet clears the board and the plug grip
+if (check == "grommet_vs_board_grip")
+  intersection() { union() { grommet(0); grommet(1); } union() { ref_board(); translate([cable_x - plug_w / 2, plug_bottom, cable_z - plug_t / 2]) cube([plug_w, plug_len, plug_t]); } }
+if (check == "plug_vs_hood_blank") intersection() { blank_plug(); hood(); }
+// the plug's stem fills the hole: what is left is the fit gap plus the flex slit
+if (check == "plug_gap")
+  difference() {
+    intersection() { teardrop_y(sma_hole_d, sma_x, sma_z, sma_pos().y, outer_top(sma_z - 7) + 1, up = -1); hood_envelope(); }
+    blank_plug();
+  }

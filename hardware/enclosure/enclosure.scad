@@ -106,8 +106,12 @@ module teardrop_y(d, x, z, y0, y1, up = 1) {
 include <ref_models.scad>
 include <plate.scad>
 include <hood.scad>
+include <grommet.scad>
+include <blank_plug.scad>
 
 if (part == "refs") all_refs();
 if (part == "plate") plate();
 // hood prints front-face down
 if (part == "hood") translate([0, 0, depth]) rotate([0, 180, 0]) hood();
+if (part == "grommet") grommet_print();
+if (part == "blank_plug") blank_plug_print();

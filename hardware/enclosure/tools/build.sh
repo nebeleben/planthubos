@@ -60,10 +60,24 @@ check coil_vs_plate_board empty
 check coil_vs_hood empty
 check screw_path empty
 check hood_overlaps_rim nonempty:1500:3500 -D fit=0.5
+check grommet_squeeze nonempty:23.6:94.5
+check cable_vs_grommet empty
+check grommet_vs_board_grip empty
+check plug_vs_hood_blank empty
+check plug_vs_hood_blank empty -D fit=0.2
+check plug_gap nonempty:1:60
+# extreme cables: long grip + thick cable, thin cable
+for X in "-D plug_len=40 -D cable_d=5" "-D cable_d=3"; do
+  for c in board_vs_plate plug_vs_plate hood_vs_plate hood_vs_board plug_vs_hood sma_vs_plate_board \
+           coil_vs_plate_board coil_vs_hood screw_path cable_vs_grommet grommet_vs_board_grip; do
+      check $c empty $X  # word-split on purpose
+  done
+  check grommet_squeeze nonempty:20:110 $X
+done
 
 # ---- part meshes ----
 OUT="$TMP"; [ $QUICK = 0 ] && { OUT=stl; mkdir -p stl; }
-PARTS=${PARTS:-plate hood}
+PARTS=${PARTS:-plate hood grommet blank_plug}
 for p in $PARTS; do part_stl "$p" "$OUT"; done 2>/dev/null
 
 echo "---- $((N-FAIL))/$N passed"
