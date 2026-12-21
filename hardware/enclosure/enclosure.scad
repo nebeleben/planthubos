@@ -83,7 +83,7 @@ function outer_top(z) = inner_top(z) + wall / cos(slope);
 plate_h = outer_top(hood_z0) + fit + lip_h;
 Rg = cable_d / 2 + 2.5;                         // grommet seat radius
 screw_xs = [-(W / 2 - 9), W / 2 - 9];
-screw_z = back_t + 5;
+screw_z = back_t + 5.5;   // counterbore teardrop stays clear of the hood back edge
 rim_front_z = hood_z0 + overlap;
 rim_top_y = inner_top(rim_front_z) - fit;
 
@@ -105,6 +105,9 @@ module teardrop_y(d, x, z, y0, y1, up = 1) {
 
 include <ref_models.scad>
 include <plate.scad>
+include <hood.scad>
 
 if (part == "refs") all_refs();
 if (part == "plate") plate();
+// hood prints front-face down
+if (part == "hood") translate([0, 0, depth]) rotate([0, 180, 0]) hood();

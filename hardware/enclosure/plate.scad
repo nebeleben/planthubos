@@ -14,7 +14,8 @@ function nut_ledge_y() = bottom_t + fit + block_h;
 module rim_outer2d() {
   intersection() {
     offset(r = -(wall + fit)) outline2d(plate_h + 20);
-    translate([-W, bottom_t + fit]) square([2 * W, rim_top_y - bottom_t - fit]);
+    // bottom 0.02 above the screw blocks' bottom: coplanar faces there leave slivers
+    translate([-W, bottom_t + fit + 0.02]) square([2 * W, rim_top_y - bottom_t - fit - 0.02]);
   }
 }
 
@@ -29,8 +30,12 @@ module rim() {
 }
 
 module screw_blocks() {
-  for (x = screw_xs) difference() {
-    translate([x - 4.5, bottom_t + fit, back_t - eps]) cube([9, block_h, 10 + eps]);
+  for (x = screw_xs) translate([x - 4.5, bottom_t + fit, back_t - eps]) cube([9, block_h, 10 + eps]);
+}
+
+// cut from the whole plate (the rim's bottom bar runs through the blocks)
+module screw_cuts() {
+  for (x = screw_xs) {
     teardrop_y(3.4, x, screw_z, bottom_t, nut_ledge_y() + 1, up = 1);
     // nut pocket, open to the front so the nut drops in before the hood goes on
     hull() for (dz = [0, 10]) translate([x, nut_y0(), screw_z + dz]) rotate([-90, 0, 0])
@@ -98,9 +103,14 @@ module back_panel() {
 }
 
 module plate() {
-  back_panel();
-  rim();
-  screw_blocks();
-  tongue();
-  board_rails();
+  difference() {
+    union() {
+      back_panel();
+      rim();
+      screw_blocks();
+      tongue();
+      board_rails();
+    }
+    screw_cuts();
+  }
 }

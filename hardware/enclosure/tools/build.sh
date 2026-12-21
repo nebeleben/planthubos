@@ -50,10 +50,20 @@ check board_vs_plate empty
 check board_shifted_vs_plate empty
 check plug_vs_plate empty
 check nut_in_pocket empty
+check hood_vs_plate empty
+check hood_vs_plate empty -D fit=0.2
+check hood_vs_plate empty -D fit=0.5
+check hood_vs_board empty
+check plug_vs_hood empty
+check sma_vs_plate_board empty
+check coil_vs_plate_board empty
+check coil_vs_hood empty
+check screw_path empty
+check hood_overlaps_rim nonempty:1500:3500 -D fit=0.5
 
 # ---- part meshes ----
 OUT="$TMP"; [ $QUICK = 0 ] && { OUT=stl; mkdir -p stl; }
-PARTS=${PARTS:-plate}
+PARTS=${PARTS:-plate hood}
 for p in $PARTS; do part_stl "$p" "$OUT"; done 2>/dev/null
 
 echo "---- $((N-FAIL))/$N passed"
