@@ -1,0 +1,96 @@
+// PlantHub outdoor enclosure for the ESP32-C3 SuperMini Plus hub.
+// Hood over a base plate, split TPU grommet, optional RP-SMA antenna.
+// Units: mm. Assembled coordinates: origin at the back face of the plate,
+// bottom centre; X right, Y up, Z out of the wall toward the hood front.
+// Licence: Apache-2.0 (same as PlantHubOS).
+
+/* [Part] */
+// What to render: a printable part (in print orientation) or a preview
+part = "assembly"; // [assembly, exploded, plate, hood, grommet, blank_plug, refs, none]
+
+/* [Fit] */
+// Clearance between sliding parts; raise for a loose/over-extruding printer
+fit = 0.3; // [0.15:0.05:0.6]
+
+/* [Cable] */
+// Diameter of your USB-C cable
+cable_d = 4; // [3:0.1:5]
+// Length of the USB-C plug's moulded grip (measure yours)
+plug_len = 30; // [20:1:45]
+plug_w = 12.4;
+plug_t = 6.5;
+// How much the TPU grommet is squeezed (per side)
+grommet_interference = 0.4; // [0.2:0.05:0.6]
+
+/* [Options] */
+// Thin spot in the hood front so the board LED glows through
+glow_spot = true;
+// Recessed leaf logo on the hood front
+logo = true;
+
+/* [Shell] */
+W = 46;            // outside width
+depth = 30;        // outside depth (wall to hood front)
+wall = 2.2;        // hood side/top/front walls
+bottom_t = 4;      // hood bottom wall (takes screws + grommet)
+back_t = 4;        // plate back panel
+overlap = 6;       // how far the hood slides over the plate rim
+joint_gap = 0.5;   // gap between hood back edge and back panel
+rim_t = 2;         // plate rim thickness
+slope = 3;         // hood top slopes forward (deg), sheds rain
+lip_h = 3;         // plate rain lip height above the hood
+lip_d = 5.5;       // rain lip reach from the back panel
+corner_r = 3;      // outline corner radius
+chamfer = 1;       // front edge chamfer
+
+/* [Board: check with calipers] */
+pcb_w = 18.0;
+pcb_h = 22.52;
+pcb_t = 1.0;
+comp_h = 3.5;          // tallest part on the front (USB-C)
+usbc_overhang = 1.0;   // USB-C receptacle sticks out below the PCB edge
+usbc_axis_h = 1.6;     // USB-C centre above the PCB front face
+// Feature positions, front view, USB-C end down, from the PCB lower-left corner
+led_off = [3.5, 13.9];
+ipex_off = [4.0, 20.3];
+chip_off = [10.9, 21.1];
+board_x = 2;           // board centre X (offset right, away from the SMA)
+pcb_standoff = 5;      // PCB back face in front of the back panel
+plug_bottom = 7;       // Y of the plug grip's lower end
+head_room = 13.5;      // inside height above the PCB top
+
+/* [Antenna] */
+sma_x = -12;
+sma_z = 18;
+sma_hole_d = 6.5;
+boss_t = 3.5;
+
+/* [Hidden] */
+$fn = 64;
+eps = 0.01;
+
+// ---------- derived ----------
+pcb_z0 = back_t + pcb_standoff;                 // PCB back face
+pcb_y0 = plug_bottom + plug_len + usbc_overhang;  // PCB bottom edge
+pcb_x0 = board_x - pcb_w / 2;                   // PCB left edge
+cable_x = board_x;
+cable_z = pcb_z0 + pcb_t + usbc_axis_h;
+hood_z0 = back_t + joint_gap;                   // hood back edge
+inner_front_z = depth - wall;
+inner_top_back = pcb_y0 + pcb_h + head_room;
+function inner_top(z) = inner_top_back - (z - hood_z0) * tan(slope);
+function outer_top(z) = inner_top(z) + wall / cos(slope);
+plate_h = outer_top(hood_z0) + fit + lip_h;
+Rg = cable_d / 2 + 2.5;                         // grommet seat radius
+screw_xs = [-(W / 2 - 9), W / 2 - 9];
+screw_z = back_t + 5;
+rim_front_z = hood_z0 + overlap;
+rim_top_y = inner_top(rim_front_z) - fit;
+
+assert(cable_d >= 3 && cable_d <= 5, "cable_d must be 3..5 mm");
+assert(fit >= 0.15 && fit <= 0.6, "fit must be 0.15..0.6 mm");
+assert(plug_len >= 20 && plug_len <= 45, "plug_len must be 20..45 mm");
+
+include <ref_models.scad>
+
+if (part == "refs") all_refs();

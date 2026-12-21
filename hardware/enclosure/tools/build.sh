@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Build and check the PlantHub enclosure.
+#   tools/build.sh --quick   run fit checks + mesh checks (STLs to a temp dir)
+#   tools/build.sh           also export stl/ and img/ in the repo
+set -u
+cd "$(dirname "$0")/.."
+OPENSCAD=${OPENSCAD:-/Applications/OpenSCAD.app/Contents/MacOS/OpenSCAD}
+UV=${UV:-$HOME/.local/bin/uv}
+PY=("$UV" run -q --with trimesh --with numpy --with manifold3d python3)
+QUICK=0; [ "${1:-}" = "--quick" ] && QUICK=1
+TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
+FAIL=0; N=0
+
+scad() { "$OPENSCAD" --backend=Manifold "$@"; }
+
+# check <name> <expect> [-D ...]   expect: empty | nonempty:<minvol>:<maxvol>
+check() {
+  local name=$1 expect=$2; shift 2
+  local tag="$name${*:+ ($*)}" out="$TMP/check.stl" log="$TMP/check.log"
+  N=$((N+1)); rm -f "$out"
+  scad -o "$out" -D "check=\"$name\"" "$@" checks.scad >"$log" 2>&1
+  if grep -qE "^(ERROR|WARNING): .*(Ignoring unknown|unknown module|unknown function|Assertion|undefined)" "$log" \
+     || grep -q "Parser error" "$log"; then
+    echo "FAIL $tag: $(grep -m1 -E 'ERROR|WARNING' "$log")"; FAIL=$((FAIL+1)); return
+  fi
+  local empty=0; grep -q "Current top level object is empty" "$log" && empty=1
+  if [ "$expect" = empty ]; then
+    if [ $empty = 1 ]; then echo "PASS $tag: no collision"
+    else echo "FAIL $tag: collision, $("${PY[@]}" tools/check_mesh.py "$out" --volume) mm^3"; FAIL=$((FAIL+1)); fi
+  else
+    local lo hi v; IFS=: read -r _ lo hi <<<"$expect"
+    if [ $empty = 1 ] || [ ! -f "$out" ]; then echo "FAIL $tag: expected overlap, got none"; FAIL=$((FAIL+1)); return; fi
+    v=$("${PY[@]}" tools/check_mesh.py "$out" --volume)
+    if awk -v v="$v" -v lo="$lo" -v hi="$hi" 'BEGIN{exit !(v>=lo && v<=hi)}'; then echo "PASS $tag: overlap $v mm^3 in [$lo, $hi]"
+    else echo "FAIL $tag: overlap $v mm^3 not in [$lo, $hi]"; FAIL=$((FAIL+1)); fi
+  fi
+}
+
+# part_stl <part> <outdir>: export one part in print orientation and mesh-check it
+part_stl() {
+  local p=$1 dir=$2; N=$((N+1))
+  if ! scad -o "$dir/$p.stl" -D "part=\"$p\"" enclosure.scad >"$TMP/$p.log" 2>&1; then
+    echo "FAIL $p.stl: $(grep -m1 -E 'ERROR|WARNING' "$TMP/$p.log")"; FAIL=$((FAIL+1)); return
+  fi
+  "${PY[@]}" tools/check_mesh.py "$dir/$p.stl" || FAIL=$((FAIL+1))
+}
+
+# ---- checks (added task by task) ----
+check board_vs_plate empty
+
+# ---- part meshes ----
+OUT="$TMP"; [ $QUICK = 0 ] && { OUT=stl; mkdir -p stl; }
+PARTS=${PARTS:-}
+for p in $PARTS; do part_stl "$p" "$OUT"; done 2>/dev/null
+
+echo "---- $((N-FAIL))/$N passed"
+[ $FAIL = 0 ]
