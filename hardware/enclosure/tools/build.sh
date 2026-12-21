@@ -14,6 +14,7 @@ FAIL=0; N=0
 scad() { "$OPENSCAD" --backend=Manifold "$@"; }
 
 # check <name> <expect> [-D ...]   expect: empty | nonempty:<minvol>:<maxvol>
+#   | under:<maxvol> (empty, or only zero-thickness shared faces: parts meant to touch)
 check() {
   local name=$1 expect=$2; shift 2
   local tag="$name${*:+ ($*)}" out="$TMP/check.stl" log="$TMP/check.log"
@@ -25,7 +26,11 @@ check() {
     echo "FAIL $tag: $(grep -m1 -E 'ERROR|WARNING' "$log")"; FAIL=$((FAIL+1)); return
   fi
   local empty=0; grep -q "Current top level object is empty" "$log" && empty=1
-  if [ "$expect" = empty ]; then
+  if [ "${expect%%:*}" = under ]; then
+    local v=0; [ $empty = 0 ] && v=$("${PY[@]}" tools/check_mesh.py "$out" --volume 2>/dev/null)
+    if awk -v v="$v" -v hi="${expect#under:}" 'BEGIN{exit !(v<=hi)}'; then echo "PASS $tag: ${v} mm^3 <= ${expect#under:}"
+    else echo "FAIL $tag: $v mm^3 > ${expect#under:}"; FAIL=$((FAIL+1)); fi
+  elif [ "$expect" = empty ]; then
     if [ $empty = 1 ]; then echo "PASS $tag: no collision"
     else echo "FAIL $tag: collision, $("${PY[@]}" tools/check_mesh.py "$out" --volume) mm^3"; FAIL=$((FAIL+1)); fi
   else
@@ -75,6 +80,8 @@ check plug_vs_hood_blank empty
 check plug_vs_hood_blank empty -D fit=0.2
 check plug_gap nonempty:1:60
 check sma_seal empty
+check logo_inlay_vs_hood under:0.01
+check logo_filled under:0.01
 # extreme cables: long grip + thick cable, thin cable
 for X in "-D plug_len=40 -D cable_d=5" "-D cable_d=3" "-D plug_len=24" "-D fit=0.15" "-D fit=0.6"; do
   for c in board_vs_plate plug_vs_plate hood_vs_plate hood_vs_board plug_vs_hood sma_vs_plate_board \
@@ -90,7 +97,7 @@ done
 
 # ---- part meshes ----
 OUT="$TMP"; [ $QUICK = 0 ] && { OUT=stl; mkdir -p stl; }
-PARTS=${PARTS:-plate hood grommet blank_plug}
+PARTS=${PARTS:-plate hood hood_logo grommet blank_plug}
 for p in $PARTS; do part_stl "$p" "$OUT"; done 2>/dev/null
 
 # ---- previews (full build only) ----
@@ -105,6 +112,7 @@ if [ $QUICK = 0 ]; then
   }
   render assembly assembly.png 60,0,30
   render exploded exploded.png 60,0,40
+  render hood_multicolor hood_multicolor.png 75,0,20
   for p in plate hood grommet blank_plug; do render "$p" "$p.png" 55,0,25; done
 fi
 

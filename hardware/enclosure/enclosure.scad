@@ -6,7 +6,7 @@
 
 /* [Part] */
 // What to render: a printable part (in print orientation) or a preview
-part = "assembly"; // [assembly, exploded, plate, hood, grommet, blank_plug, refs, none]
+part = "assembly"; // [assembly, exploded, plate, hood, hood_logo, hood_multicolor, grommet, blank_plug, refs, none]
 
 /* [Fit] */
 // Clearance between sliding parts; raise for a loose/over-extruding printer
@@ -139,5 +139,9 @@ if (part == "exploded") rotate([90, 0, 0]) assembly(40);
 if (part == "plate") plate();
 // hood prints front-face down
 if (part == "hood") translate([0, 0, depth]) rotate([0, 180, 0]) hood();
+// multi-colour: hood_logo is placed exactly where it sits in hood.stl, so the
+// two load as one object with two parts; hood_multicolor is an upright preview
+if (part == "hood_logo") { assert(logo, "hood_logo needs logo = true"); translate([0, 0, depth]) rotate([0, 180, 0]) logo_inlay(); }
+if (part == "hood_multicolor") rotate([90, 0, 0]) { color("#e8e8e2") hood(); color("#3a8a3a") logo_inlay(); }
 if (part == "grommet") grommet_print();
 if (part == "blank_plug") blank_plug_print();
