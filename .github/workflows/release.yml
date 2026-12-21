@@ -31,6 +31,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # First, so a wrong tag stops the release before anything is built.
+      - name: Tag must match the firmware version and the changelog
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          grep -qF "set(PROJECT_VER \"$VERSION\")" CMakeLists.txt
+          grep -qxF "## $VERSION" CHANGELOG.md
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -136,6 +142,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - name: Download all firmware artifacts
         uses: actions/download-artifact@v4
         with:
@@ -146,7 +153,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cat > notes.md <<'NOTES'
+          # What's new: this version's section of the changelog.
+          { echo "## What's new"
+            awk -v head="## ${GITHUB_REF_NAME#v}" '/^## /{on=($0==head);next} on' CHANGELOG.md
+          } > notes.md
+          cat >> notes.md <<'NOTES'
           ## Which file do I need?
 
           | You are in | App image |
