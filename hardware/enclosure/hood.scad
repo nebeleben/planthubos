@@ -4,7 +4,8 @@
 
 hood_h_big = plate_h + 20;   // outline height before the sloped top cut
 logo_y = plug_bottom + 17;
-logo_depth = 0.6;   // leaf recess depth = thickness of the multi-colour inlay (3 layers at 0.2)
+logo_depth = 1.0;   // leaf recess depth = thickness of the two-colour inlay (5 layers at 0.2: enough for white)
+assert(wall - logo_depth >= 1.2, "logo_depth leaves the front wall too thin behind the leaf");
 drain_pos = [-8, 22];        // [x, z] of the drain hole in the bottom wall
 
 assert(norm(sma_pos() - chip_ant_pos()) >= 10 + 8 / cos(30) / 2,

@@ -59,11 +59,10 @@ With a multi-material printer (AMS or similar) the leaf can have its own colour.
    OrcaSlicer and PrusaSlicer). When asked "load as a single object with multiple
    parts?", say **yes**. The leaf then sits exactly in its recess.
 2. Give the hood one filament and the leaf part another.
-3. Print as usual. The leaf is only the first 3 layers (0.6 mm), because the hood
+3. Print as usual. The leaf is only the first 5 layers (1.0 mm), because the hood
    prints front-face down, so the colour changes cost little time and filament.
 
-A light leaf on a dark hood can look a little dim at 0.6 mm. A dark leaf on a
-light hood is fine.
+1.0 mm is thick enough for a white leaf to cover a dark hood behind it.
 - The two big parts take about 2 to 2½ hours each; the small parts a few minutes.
 
 ## Assembly
