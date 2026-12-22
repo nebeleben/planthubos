@@ -5,6 +5,8 @@
 - InfluxDB: every point carries the tag `hub` (the hub's `hub_id`), so several
   hubs can share one bucket. **Existing data has no `hub` tag**: queries that
   group by tags see old and new points as separate series.
+- InfluxDB: the tags `hub_name` and `plant_name` carry the names, for labels in
+  Grafana. Filter by `hub` and `plant`, which never change.
 
 ## 1.1.0
 
