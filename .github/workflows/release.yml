@@ -30,23 +30,23 @@ jobs:
     name: Build web UI
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # First, so a wrong tag stops the release before anything is built.
       - name: Tag must match the firmware version and the changelog
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           grep -qF "set(PROJECT_VER \"$VERSION\")" CMakeLists.txt
           grep -qxF "## $VERSION" CHANGELOG.md
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 24
       - name: npm install + build
         run: |
           cd webui
           npm ci || npm install
           npm run build
       - name: Upload dist-gz
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: webui-dist-gz
           path: webui/dist-gz/
@@ -80,13 +80,13 @@ jobs:
         region: [eu, us, jp]
     steps:
       - name: Checkout firmware at tag
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Mark workspace safe (container UID mismatch)
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       - name: Download web UI bundle
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: webui-dist-gz
           path: webui/dist-gz/
@@ -129,7 +129,7 @@ jobs:
           ls -la "$OUT"
 
       - name: Upload build artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: firmware-${{ matrix.chip }}-${{ matrix.region }}
           path: out/
@@ -140,9 +140,9 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Download all firmware artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: firmware-*
           merge-multiple: true
