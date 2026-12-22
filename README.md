@@ -78,6 +78,20 @@ at the new entities. Plant states on MQTT are no longer retained; the new
 renamed the hub at some point, entries from before the rename can stay behind:
 delete the `homeassistant/sensor/planthub_plant_…` topics on the broker by hand.
 
+## InfluxDB
+
+On the Config page, enter your InfluxDB 2 address (`http://host:8086`), org,
+bucket and a token with write access. Every 5 minutes the hub writes each plant
+that has a probe, with the time the probe measured it:
+
+```
+plant,hub=7c4fadd1b69c,plant=3 temp=21.4,moisture=41i,lux=1200i,conductivity=350i,battery=87i,name="Monstera",sensor="C47C8D6A1B2C" 1797867803
+```
+
+The tag `hub` is the hub's `hub_id` and `plant` the plant's number, so several
+hubs can share one bucket. `name` is a field: renaming a plant keeps its
+history together. Readings older than 30 minutes aren't written.
+
 ## Building your own integration
 
 The hub answers plain HTTP on your network. Reading needs no login:

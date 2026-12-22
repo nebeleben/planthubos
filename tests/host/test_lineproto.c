@@ -70,6 +70,17 @@ int main(void)
     assert(lineproto_append(buf, sizeof buf, &off, &q));
     assert(strstr(buf, ",name=\"Palme\",sensor=\"010203040506\" ") != NULL);
 
+    /* hub tag: tells the plants of several hubs in one bucket apart; tags
+     * in key order (hub before plant), as InfluxDB recommends */
+    off = 0;
+    lp_point_t h = { .plant_id = 3, .has_moisture = 1, .moisture_pct = 41, .epoch_s = 100 };
+    strcpy(h.hub_id, "7c4fadd1b69c");
+    assert(lineproto_append(buf, sizeof buf, &off, &h));
+    if (strcmp(buf, "plant,hub=7c4fadd1b69c,plant=3 moisture=41i 100\n") != 0) {
+        printf("got: %s", buf);
+        assert(0);
+    }
+
     printf("test_lineproto: OK\n");
     return 0;
 }

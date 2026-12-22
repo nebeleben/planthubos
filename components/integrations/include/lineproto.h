@@ -4,6 +4,10 @@
 #include <stdint.h>
 
 typedef struct {
+    char     hub_id[13];        /* the hub's permanent id (app_config_hub_id():
+                                  * 12 lower-case hex + NUL), emitted as the
+                                  * "hub" tag when set -- hex only, so it never
+                                  * needs tag escaping */
     uint8_t  plant_id;
     char     name[33];          /* plant name, "" = unnamed -- emitted as a
                                   * string field (not a tag) only when set */
@@ -20,9 +24,10 @@ typedef struct {
 } lp_point_t;
 
 /* Appends one line-protocol line (terminated with '\n') to buf+*off:
- *   plant,plant=<plant_id> temp=...,moisture=...i,lux=...i,conductivity=...i,
+ *   plant,hub=<hub_id>,plant=<plant_id> temp=...,moisture=...i,lux=...i,conductivity=...i,
  *     battery=...i,name="<esc>",sensor="<esc>" <epoch_s>
- * (only fields whose has_* flag/non-empty string is set are emitted). name
+ * (only fields whose has_* flag/non-empty string is set are emitted; the hub
+ * tag only when hub_id is set). name
  * and sensor_mac12 are line-protocol STRING FIELDS -- '"' and '\' are
  * escaped -- not tags.
  * Returns true on success; false (buf untouched, *off unchanged) if it

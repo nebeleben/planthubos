@@ -52,10 +52,12 @@ bool lineproto_append(char *buf, size_t cap, size_t *off, const lp_point_t *p)
     size_t pos = 0;
     int n;
 
-    /* Measurement and plant tag (always present; numeric, never needs
-     * line-protocol tag-value escaping) */
-    n = snprintf(scratch + pos, sizeof(scratch) - pos,
-                    "plant,plant=%u ", (unsigned)p->plant_id);
+    /* Measurement, hub tag (when set) and plant tag, in tag-key order as
+     * InfluxDB recommends. Neither needs tag-value escaping: the hub id is
+     * hex, the plant id a number. */
+    n = snprintf(scratch + pos, sizeof(scratch) - pos, "plant,%s%s%splant=%u ",
+                 p->hub_id[0] ? "hub=" : "", p->hub_id, p->hub_id[0] ? "," : "",
+                 (unsigned)p->plant_id);
     if (n < 0 || (size_t)n >= sizeof(scratch) - pos) return false;
     pos += (size_t)n;
 
