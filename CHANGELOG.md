@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- InfluxDB: every point carries the tag `hub` (the hub's `hub_id`), so several
+  hubs can share one bucket. **Existing data has no `hub` tag**: queries that
+  group by tags see old and new points as separate series.
+
 ## 1.1.0
 
 **Home Assistant: please read before updating.** Your plants come back as new

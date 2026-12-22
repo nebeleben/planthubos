@@ -20,6 +20,7 @@
 #include "plants.h"
 #include "plants_table.h"
 #include "timekeeper.h"
+#include "app_config.h"
 
 #include "esp_http_client.h"
 #include "esp_log.h"
@@ -45,6 +46,8 @@ static integr_config_t s_cfg;
 static char s_batch[INFLUX_BATCH_CAP];
 static char s_url[INFLUX_URL_CAP];
 static char s_auth_header[INFLUX_AUTH_CAP];
+static char s_hub_id[HUB_ID_LEN + 1];   /* "hub" tag on every point */
+_Static_assert(sizeof(((lp_point_t *)0)->hub_id) == HUB_ID_LEN + 1, "lp_point_t.hub_id must hold a hub id");
 
 /* Snapshots the plants table and the registry, and appends every assigned
  * plant's live (non-stale) reading as a line-protocol line to s_batch --
@@ -78,6 +81,7 @@ static size_t build_batch(void)
         if (age_s > DATA_CORE_MAX_AGE_S) continue;
 
         lp_point_t p = {0};
+        strcpy(p.hub_id, s_hub_id);
         p.plant_id = pe->id;
         strncpy(p.name, pe->name, sizeof(p.name) - 1);
         snprintf(p.sensor_mac12, sizeof(p.sensor_mac12), "%02X%02X%02X%02X%02X%02X",
@@ -187,6 +191,7 @@ esp_err_t influx_start(const integr_config_t *cfg)
 #endif
 
     s_cfg = *cfg; /* caller's struct is stack-local; copy before the task outlives it */
+    app_config_hub_id(s_hub_id);
 
     BaseType_t ok = xTaskCreate(influx_task, "influx", INFLUX_TASK_STACK, NULL, INFLUX_TASK_PRIO, NULL);
     if (ok != pdPASS) {
