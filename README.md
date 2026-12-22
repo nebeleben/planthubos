@@ -85,12 +85,15 @@ bucket and a token with write access. Every 5 minutes the hub writes each plant
 that has a probe, with the time the probe measured it:
 
 ```
-plant,hub=7c4fadd1b69c,plant=3 temp=21.4,moisture=41i,lux=1200i,conductivity=350i,battery=87i,name="Monstera",sensor="C47C8D6A1B2C" 1797867803
+plant,hub=7c4fadd1b69c,hub_name=PlantHub-B69C,plant=3,plant_name=Monstera temp=21.4,moisture=41i,lux=1200i,conductivity=350i,battery=87i,name="Monstera",sensor="C47C8D6A1B2C" 1797867803
 ```
 
 The tag `hub` is the hub's `hub_id` and `plant` the plant's number, so several
-hubs can share one bucket. `name` is a field: renaming a plant keeps its
-history together. Readings older than 30 minutes aren't written.
+hubs can share one bucket; `hub_name` and `plant_name` are their names, for
+labels (an unnamed plant is `Plant 3`). Filter and group by `hub` and `plant`:
+a rename starts a new series with the new name, and grouping by the number
+keeps a plant's history together. Readings older than 30 minutes aren't
+written.
 
 ## Building your own integration
 

@@ -33,6 +33,31 @@ static void escape_string_field(const char *src, char *dst, size_t dst_size)
     dst[pos] = '\0';
 }
 
+/* Escapes src as an Influx line-protocol TAG VALUE: ',', '=' and ' ' get a
+ * backslash. A backslash is replaced with '_' rather than escaped (a
+ * trailing one would escape the separator after the value), and so is any
+ * control character (a newline would end the line, as in
+ * escape_string_field() above). dst_size must allow for every char
+ * doubling. */
+static void escape_tag_value(const char *src, char *dst, size_t dst_size)
+{
+    size_t pos = 0;
+    for (const unsigned char *p = (const unsigned char *)src; *p; p++) {
+        if (*p == ',' || *p == '=' || *p == ' ') {
+            if (pos + 2 >= dst_size) break;
+            dst[pos++] = '\\';
+            dst[pos++] = (char)*p;
+        } else if (*p == '\\' || *p < 0x20 || *p == 0x7F) {
+            if (pos + 1 >= dst_size) break;
+            dst[pos++] = '_';
+        } else {
+            if (pos + 1 >= dst_size) break;
+            dst[pos++] = (char)*p;
+        }
+    }
+    dst[pos] = '\0';
+}
+
 bool lineproto_append(char *buf, size_t cap, size_t *off, const lp_point_t *p)
 {
     /* Check if at least one field is set */
@@ -52,12 +77,18 @@ bool lineproto_append(char *buf, size_t cap, size_t *off, const lp_point_t *p)
     size_t pos = 0;
     int n;
 
-    /* Measurement, hub tag (when set) and plant tag, in tag-key order as
-     * InfluxDB recommends. Neither needs tag-value escaping: the hub id is
-     * hex, the plant id a number. */
-    n = snprintf(scratch + pos, sizeof(scratch) - pos, "plant,%s%s%splant=%u ",
+    /* Measurement and tags, in tag-key order as InfluxDB recommends: hub
+     * and hub_name (when set), plant, plant_name ("Plant <id>" when
+     * unnamed, as the hub's pages show it: a tag value can't be empty). The
+     * ids need no escaping (hex, a number), the names do. */
+    char hub_name[2 * sizeof(p->hub_name)], plant_name[2 * sizeof(p->name)], unnamed[16];
+    escape_tag_value(p->hub_name, hub_name, sizeof(hub_name));
+    if (p->name[0] == '\0') snprintf(unnamed, sizeof(unnamed), "Plant %u", (unsigned)p->plant_id);
+    escape_tag_value(p->name[0] ? p->name : unnamed, plant_name, sizeof(plant_name));
+    n = snprintf(scratch + pos, sizeof(scratch) - pos, "plant,%s%s%s%s%s%splant=%u,plant_name=%s ",
                  p->hub_id[0] ? "hub=" : "", p->hub_id, p->hub_id[0] ? "," : "",
-                 (unsigned)p->plant_id);
+                 hub_name[0] ? "hub_name=" : "", hub_name, hub_name[0] ? "," : "",
+                 (unsigned)p->plant_id, plant_name);
     if (n < 0 || (size_t)n >= sizeof(scratch) - pos) return false;
     pos += (size_t)n;
 
