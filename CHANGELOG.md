@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.0
 
 - InfluxDB: every point carries the tag `hub` (the hub's `hub_id`), so several
   hubs can share one bucket. **Existing data has no `hub` tag**: queries that
