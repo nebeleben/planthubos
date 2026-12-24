@@ -26,7 +26,7 @@ grommet_interference = 0.4; // [0.2:0.05:0.6]
 /* [Options] */
 // Thin spot in the hood front so the board LED glows through
 glow_spot = true;
-// Recessed leaf logo on the hood front
+// Recessed PlantHub logo (sprout hub) on the hood front
 logo = true;
 
 /* [Shell] */

@@ -4,8 +4,8 @@
 
 hood_h_big = plate_h + 20;   // outline height before the sloped top cut
 logo_y = plug_bottom + 17;
-logo_depth = 1.0;   // leaf recess depth = thickness of the two-colour inlay (5 layers at 0.2: enough for white)
-assert(wall - logo_depth >= 1.2, "logo_depth leaves the front wall too thin behind the leaf");
+logo_depth = 1.0;   // logo recess depth = thickness of the two-colour inlay (5 layers at 0.2: enough for white)
+assert(wall - logo_depth >= 1.2, "logo_depth leaves the front wall too thin behind the logo");
 drain_pos = [-8, 22];        // [x, z] of the drain hole in the bottom wall
 
 assert(norm(sma_pos() - chip_ant_pos()) >= 10 + 8 / cos(30) / 2,
@@ -51,18 +51,39 @@ module sma_boss() {
   }
 }
 
-module leaf2d(s) {
-  rotate(-30) {
-    difference() {
-      intersection() { translate([-0.35 * s, 0]) circle(r = 0.6 * s); translate([0.35 * s, 0]) circle(r = 0.6 * s); }
-      translate([-0.04 * s, -0.42 * s]) square([0.08 * s, 0.84 * s]);   // midrib stays raised
-    }
-    translate([-0.04 * s, -0.66 * s]) square([0.08 * s, 0.2 * s]);       // stem
+// PlantHub logo ("sprout hub"): a sprout growing out of the hub. Same numbers
+// as website/src/img/logo.svg (a 100 x 100 box, y down); s = height in mm.
+function bez2(p0, p1, p2, n = 12) = [for (i = [0:n]) let(t = i / n) pow(1 - t, 2) * p0 + 2 * (1 - t) * t * p1 + t * t * p2];
+function bez3(p0, p1, p2, p3, n = 24) =
+  [for (i = [0:n]) let(t = i / n) pow(1 - t, 3) * p0 + 3 * pow(1 - t, 2) * t * p1 + 3 * (1 - t) * t * t * p2 + pow(t, 3) * p3];
+module rrect(x0, y0, x1, y1, r) { translate([x0 + r, y0 + r]) offset(r = r) square([x1 - x0 - 2 * r, y1 - y0 - 2 * r]); }
+logo_lift = 0;   // how far the leaves sit above the hub, in logo units
+module sprout_units(part = "all", lift = logo_lift) {
+  L = lift;
+  function has(p) = part == "all" || part == p;
+  if (has("hub")) difference() { rrect(10, 47, 90, 93, 16); rrect(20, 57, 80, 83, 6); }
+  if (has("led")) translate([33, 70]) circle(r = 5.5, $fn = 40);
+  if (has("stem")) polygon(concat([[45, 52]], bez2([45, 45 - L], [45, 41 - L], [50, 39 - L]),
+                                   bez2([50, 39 - L], [55, 41 - L], [55, 45 - L]), [[55, 52]]));   // tapers into the leaves
+  if (has("leaves")) {
+    polygon(concat(bez3([50, 42 - L], [38, 43 - L], [20, 36 - L], [15, 15 - L]),
+                   bez3([15, 15 - L], [35, 12 - L], [49, 24 - L], [50, 42 - L])));   // left
+    polygon(concat(bez3([50, 38 - L], [54, 20 - L], [68, 8 - L], [88, 9 - L]),
+                   bez3([88, 9 - L], [88, 30 - L], [70, 41 - L], [50, 38 - L])));    // right
   }
 }
+// s = height in mm; part = all, hub, led, stem or leaves (for the checks)
+module sprout2d(s, part = "all") {
+  top = 9 - logo_lift; bottom = 93;
+  scale(s / (bottom - top)) scale([1, -1]) translate([-50, -(top + bottom) / 2]) sprout_units(part);
+}
 
-// multi-colour version: the leaf as its own part, filling the recess flush
-module logo_inlay() { translate([0, logo_y, depth - logo_depth]) linear_extrude(logo_depth) leaf2d(16); }
+// the logo on the hood front, in its final size
+logo_h = 16;   // logo height on the hood, mm
+module logo2d(part = "all") { sprout2d(logo_h, part); }
+
+// multi-colour version: the logo as its own part, filling the recess flush
+module logo_inlay() { translate([0, logo_y, depth - logo_depth]) linear_extrude(logo_depth) logo2d(); }
 
 module hood() {
   difference() {
@@ -83,7 +104,7 @@ module hood() {
       translate([cable_x, cable_z]) circle(r = Rg);
       translate([cable_x - Rg, hood_z0 - 1]) square([2 * Rg, cable_z - hood_z0 + 1]);
     }
-    if (logo) translate([0, logo_y, depth - logo_depth]) linear_extrude(logo_depth + 1) leaf2d(16);
+    if (logo) translate([0, logo_y, depth - logo_depth]) linear_extrude(logo_depth + 1) logo2d();
     if (glow_spot) translate([led_pos().x, led_pos().y, inner_front_z - 1]) cylinder(d = 5, h = 1 + wall - 0.6);
   }
 }
