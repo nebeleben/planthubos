@@ -18,6 +18,8 @@
   color-scheme: light dark;
 
   /* Day palette: white bg with a light pastel-green touch. */
+  --logo-a: #8fd16f;
+  --logo-b: #2f7a43;
   --bg: #ffffff;
   --bg-alt: #f3f8f3;
   --panel-bg: #eaf4ea;
@@ -41,6 +43,8 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     /* Night palette: near-black bg with a dark pastel-green cast. */
+    --logo-a: #a9e08a;
+    --logo-b: #4f9a5c;
     --bg: #0c0f0d;
     --bg-alt: #10140f;
     --panel-bg: #151a16;
@@ -63,6 +67,8 @@
 }
 
 :root[data-theme='dark'] {
+  --logo-a: #a9e08a;
+  --logo-b: #4f9a5c;
   --bg: #0c0f0d;
   --bg-alt: #10140f;
   --panel-bg: #151a16;
@@ -143,6 +149,13 @@ a { color: var(--accent-strong); }
   margin-right: 0.5rem;
 }
 
+
+/* The PlantHub logo (sprout hub), same as planthubos.com and the case. */
+.app .brand-mark {
+  width: 28px;
+  height: 28px;
+  flex: none;
+}
 
 .app h1 {
   margin: 0;

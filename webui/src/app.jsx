@@ -22,6 +22,29 @@ function Placeholder({ name }) {
 // Minimal inline sun/moon glyphs for the header theme toggle -- avoids
 // pulling in an icon font/library for two shapes, and renders identically
 // across platforms (unlike emoji, whose glyph varies by OS).
+// The PlantHub logo ("sprout hub"): same geometry as website/src/img/logo.svg
+// and sprout_units() in hardware/enclosure/hood.scad. The gradient follows the
+// day/night theme through --logo-a / --logo-b.
+function LogoMark() {
+  return (
+    <svg class="brand-mark" viewBox="4 4 92 92" aria-hidden="true">
+      <defs>
+        <linearGradient id="hub-logo-g" gradientUnits="userSpaceOnUse" x1="88" y1="8" x2="14" y2="94">
+          <stop offset="0" style="stop-color:var(--logo-a)" />
+          <stop offset="1" style="stop-color:var(--logo-b)" />
+        </linearGradient>
+      </defs>
+      <g fill="url(#hub-logo-g)">
+        <path fill-rule="evenodd" d="M26 47H74A16 16 0 0 1 90 63V77A16 16 0 0 1 74 93H26A16 16 0 0 1 10 77V63A16 16 0 0 1 26 47ZM26 57H74A6 6 0 0 1 80 63V77A6 6 0 0 1 74 83H26A6 6 0 0 1 20 77V63A6 6 0 0 1 26 57Z" />
+        <path d="M45 52V45Q45 41 50 39Q55 41 55 45V52Z" />
+        <path d="M50 42C38 43 20 36 15 15C35 12 49 24 50 42Z" />
+        <path d="M50 38C54 20 68 8 88 9C88 30 70 41 50 38Z" />
+        <circle cx="33" cy="70" r="5.5" />
+      </g>
+    </svg>
+  )
+}
+
 function SunIcon() {
   return (
     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"
@@ -129,6 +152,7 @@ export function App() {
     <div class="app">
       <header>
         <div class="brand">
+          <LogoMark />
           <h1>PlantHub</h1>
         </div>
         <nav>
