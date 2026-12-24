@@ -24,3 +24,30 @@ test('never any data: awaiting first reading', () => {
   const p = { probe: quiet, temp: null, moisture: null, lux: null, conductivity: null, battery: null, last_seen_s: null }
   assert.deepEqual(probeStatus(p), { kind: 'pending' })
 })
+
+// The Plants tab's probe dropdown (src/tabs/plants.jsx): one label per probe.
+import { probeOptionLabel } from '../src/probe_status.js'
+
+const MAC = '80:EA:CA:89:2A:0A'
+const heard = [{ mac: '80:EA:CA:89:1C:35', name: '', last_seen_s: 6, plant_id: 3, owner_label: 'Plant 3' }]
+
+test('probe heard since the restart: name or mac and its age', () => {
+  const plant3 = { id: 3, probe: { mac: '80:EA:CA:89:1C:35', rssi: -40 }, last_seen_s: 6 }
+  assert.equal(probeOptionLabel('80:EA:CA:89:1C:35', plant3, heard), '80:EA:CA:89:1C:35 · 6s ago')
+})
+
+test('probe heard by another plant says whose it is', () => {
+  const plant1 = { id: 1, probe: null, last_seen_s: null }
+  assert.equal(probeOptionLabel('80:EA:CA:89:1C:35', plant1, heard), '80:EA:CA:89:1C:35 · 6s ago · on Plant 3')
+})
+
+test('own probe not heard since the restart, plant has data: "not heard since restart"', () => {
+  const plant1 = { id: 1, probe: { mac: MAC, rssi: null }, moisture: 28, last_seen_s: 2820 }
+  assert.equal(probeOptionLabel(MAC, plant1, heard), `${MAC} · not heard since restart`)
+})
+
+test('own probe never heard, no data at all: "not heard yet"', () => {
+  const fresh = { id: 4, probe: { mac: MAC, rssi: null }, temp: null, moisture: null, lux: null,
+                  conductivity: null, battery: null, last_seen_s: null }
+  assert.equal(probeOptionLabel(MAC, fresh, heard), `${MAC} · not heard yet`)
+})
