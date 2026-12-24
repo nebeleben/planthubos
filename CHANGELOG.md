@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Hub page: the new PlantHub logo in the header (it follows day/night) and
+  as the browser-tab icon.
 - Case: the new PlantHub logo (a sprout growing out of the hub) replaces the
   leaf on the hood front. Reprint `hood.stl` (and `hood_logo.stl`) only if you
   want the new logo; everything else is unchanged.
