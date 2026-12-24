@@ -1172,15 +1172,18 @@ typedef struct {
 } lv_scan_ctx_t;
 
 /* storage_query() emits rows in ring order, strictly oldest-to-newest (see
- * storage.c and test_storage.c's wraparound-order assertions) -- so simply
- * overwriting on every call, with no comparison, leaves the newest row in
- * *ctx once the scan completes. */
+ * storage.c and test_storage.c's wraparound-order assertions). Each value is
+ * the newest one present across the rows, not just the newest row's: after a
+ * reboot the hub records only what it has heard again so far (one MiFlora
+ * advert = one value), so the newest row alone can hold just the light level.
+ * The epoch is the newest row's. */
 static void lv_row(void *vctx, uint32_t epoch, const storage_rec_t *rec)
 {
     lv_scan_ctx_t *c = vctx;
+    if (!c->found) c->rec = storage_rec_none();
+    storage_rec_merge_newer(&c->rec, rec);
     c->found = true;
     c->epoch = epoch;
-    c->rec = *rec;
 }
 
 bool plants_last_values(uint8_t id, int16_t *temp_dc, uint8_t *moisture,

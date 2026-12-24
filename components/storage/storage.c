@@ -162,3 +162,22 @@ int storage_query(const char *base, uint8_t plant_id, storage_tier_t tier,
     fclose(f);
     return emitted;
 }
+
+storage_rec_t storage_rec_none(void)
+{
+    storage_rec_t r = { .boot_id = 0, .rel_s = 0, .temp_dc = STORAGE_TEMP_NONE,
+                        .moisture_pct = STORAGE_U8_NONE, .battery_pct = STORAGE_U8_NONE,
+                        .lux = STORAGE_LUX_NONE, .conductivity_us = STORAGE_U16_NONE };
+    return r;
+}
+
+void storage_rec_merge_newer(storage_rec_t *acc, const storage_rec_t *newer)
+{
+    acc->boot_id = newer->boot_id;
+    acc->rel_s = newer->rel_s;
+    if (newer->temp_dc != STORAGE_TEMP_NONE)         acc->temp_dc = newer->temp_dc;
+    if (newer->moisture_pct != STORAGE_U8_NONE)      acc->moisture_pct = newer->moisture_pct;
+    if (newer->battery_pct != STORAGE_U8_NONE)       acc->battery_pct = newer->battery_pct;
+    if (newer->lux != STORAGE_LUX_NONE)              acc->lux = newer->lux;
+    if (newer->conductivity_us != STORAGE_U16_NONE)  acc->conductivity_us = newer->conductivity_us;
+}

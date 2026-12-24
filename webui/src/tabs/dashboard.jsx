@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
+import { probeStatus } from '../probe_status.js'
 
 // last_seen_s on a /api/v1/plants row is already an AGE in seconds,
 // computed hub-side (sensors_json.c's plant_json()/age_s()) -- unlike the
@@ -22,21 +23,21 @@ function liveAge(lastSeenS, elapsedS) {
 
 function ProbeChip({ plant, elapsedS }) {
   const p = plant.probe
-  if (!p) {
+  const { kind } = probeStatus(plant)
+  if (kind === 'none') {
     return <p class="probe-chip none">no probe — last data {fmtAge(liveAge(plant.last_seen_s, elapsedS))}</p>
   }
-  const battery = p.battery != null ? ` · ${p.battery}% battery` : ''
-  // Assigned but never heard on the radio yet (plant_json()'s "pending"
-  // probe branch -- a pre-assigned replacement probe, api_v1.c's
-  // plants_probe_post comment): rssi/via/battery are all null. The task
-  // brief's chip text ("via <node>" / "direct" / "no probe") doesn't cover
-  // this third case explicitly, so it's called out separately here rather
-  // than silently folded into "direct" (which would claim a live radio
-  // reading that doesn't exist) or "no probe" (which would hide that a
-  // probe IS assigned and waiting) -- a judgment call, flagged as such.
-  if (p.rssi == null) {
+  // Not heard since the hub's restart: the values are the last ones from the
+  // history (sensors_json.c's plant_json()), so say how old they are rather
+  // than "awaiting first reading" -- that's only true with no data at all
+  // (a pre-assigned replacement probe on a plant without history).
+  if (kind === 'quiet') {
+    return <p class="probe-chip pending">not heard since restart — last data {fmtAge(liveAge(plant.last_seen_s, elapsedS))}</p>
+  }
+  if (kind === 'pending') {
     return <p class="probe-chip pending">probe assigned — awaiting first reading</p>
   }
+  const battery = p.battery != null ? ` · ${p.battery}% battery` : ''
   const source = p.via ? `via ${p.via.name || p.via.mac}` : 'direct'
   // M8 final review fix (M2): show data age on the live chip too, not just
   // the probe-less one below -- otherwise a probe that's still "attached"

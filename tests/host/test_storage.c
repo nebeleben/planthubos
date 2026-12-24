@@ -39,8 +39,36 @@ static void raw_path(char *out, size_t n, const char *dir, uint8_t plant_id)
     snprintf(out, n, "%s/P%u_raw.bin", dir, plant_id);
 }
 
+/* storage_rec_merge_newer(): newest present value per field. After a reboot
+ * the hub writes records with only the values heard so far (one MiFlora
+ * advert = one value), so the newest record alone can be incomplete. */
+static void test_merge_newer(void)
+{
+    storage_rec_t acc = storage_rec_none();
+    assert(acc.temp_dc == STORAGE_TEMP_NONE && acc.moisture_pct == STORAGE_U8_NONE &&
+           acc.lux == STORAGE_LUX_NONE && acc.conductivity_us == STORAGE_U16_NONE &&
+           acc.battery_pct == STORAGE_U8_NONE);
+
+    storage_rec_t full = { .boot_id = 1, .rel_s = 100, .temp_dc = 57, .moisture_pct = 28,
+                           .battery_pct = 90, .lux = 372, .conductivity_us = 194 };
+    storage_rec_t lux_only = storage_rec_none();
+    lux_only.boot_id = 2; lux_only.rel_s = 30; lux_only.lux = 410;
+
+    storage_rec_merge_newer(&acc, &full);      /* rows arrive oldest first */
+    storage_rec_merge_newer(&acc, &lux_only);
+    assert(acc.lux == 410);                    /* newer value wins */
+    assert(acc.temp_dc == 57 && acc.moisture_pct == 28 && acc.conductivity_us == 194 && acc.battery_pct == 90);
+    assert(acc.boot_id == 2 && acc.rel_s == 30);   /* position of the newest row */
+
+    storage_rec_t zero = storage_rec_none();   /* 0 is a real value, not "none" */
+    zero.moisture_pct = 0; zero.temp_dc = 0; zero.lux = 0;
+    storage_rec_merge_newer(&acc, &zero);
+    assert(acc.moisture_pct == 0 && acc.temp_dc == 0 && acc.lux == 0 && acc.conductivity_us == 194);
+}
+
 int main(void)
 {
+    test_merge_newer();
     char dir[] = "/tmp/planthub_storage_XXXXXX";
     assert(mkdtemp(dir) != NULL);
     assert(sizeof(storage_rec_t) == 16);

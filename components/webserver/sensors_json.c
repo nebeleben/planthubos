@@ -1,3 +1,4 @@
+#include "plant_values.h"
 #include "sensors_json.h"
 #include "freshness.h"
 #include "app_config.h"
@@ -114,6 +115,20 @@ static void add_age_fields(cJSON *o, bool known, uint32_t age)
     cJSON_AddBoolToObject(o, "stale", reading_is_stale(known, age));
 }
 
+static void add_plant_values(cJSON *o, const plant_values_t *v)
+{
+    if (v->has_temp) cJSON_AddNumberToObject(o, "temp", v->temp_dc / 10.0);
+    else cJSON_AddNullToObject(o, "temp");
+    if (v->has_moisture) cJSON_AddNumberToObject(o, "moisture", v->moisture_pct);
+    else cJSON_AddNullToObject(o, "moisture");
+    if (v->has_lux) cJSON_AddNumberToObject(o, "lux", v->lux);
+    else cJSON_AddNullToObject(o, "lux");
+    if (v->has_conductivity) cJSON_AddNumberToObject(o, "conductivity", v->conductivity_us);
+    else cJSON_AddNullToObject(o, "conductivity");
+    if (v->has_battery) cJSON_AddNumberToObject(o, "battery", v->battery_pct);
+    else cJSON_AddNullToObject(o, "battery");
+}
+
 cJSON *plant_json(const plant_entry_t *p, const registry_t *snap,
                    uint32_t now_uptime_s, uint32_t now_epoch)
 {
@@ -121,59 +136,51 @@ cJSON *plant_json(const plant_entry_t *p, const registry_t *snap,
     cJSON_AddNumberToObject(o, "id", p->id);
     cJSON_AddStringToObject(o, "name", p->name);   /* "" = unnamed; UI renders "Plant <id>" */
 
+    /* Live: the assigned mac is in the registry, i.e. heard at least once
+     * since the restart. The registry lives in RAM only, so after a reboot
+     * it starts empty, and one MiFlora advert carries one value: a value not
+     * heard again yet comes from the plant's last history record instead
+     * (spec section 2: "keeps showing last known values, nothing is
+     * blanked"). plant_values_fill() decides per value: live, else history,
+     * else none. */
     int idx = p->mac_valid ? registry_find(snap, p->mac) : -1;
-    if (idx >= 0) {
-        /* Live: assigned mac, currently in the registry (heard at least
-         * once this boot). */
-        const sensor_entry_t *e = &snap->sensors[idx];
-        add_reading_fields(o, &e->latest);
-        if (e->latest.has_battery) cJSON_AddNumberToObject(o, "battery", e->latest.battery_pct);
-        else cJSON_AddNullToObject(o, "battery");
+    const sensor_entry_t *e = idx >= 0 ? &snap->sensors[idx] : NULL;
+    const mibeacon_t *live = e ? &e->latest : NULL;
+
+    plant_hist_t hist = { .found = false };
+    uint32_t hist_epoch = 0;
+    bool complete = live && live->has_temp && live->has_moisture && live->has_lux &&
+                    live->has_conductivity && live->has_battery;
+    if (!complete)
+        hist.found = plants_last_values(p->id, &hist.temp_dc, &hist.moisture_pct, &hist.lux,
+                                        &hist.conductivity_us, &hist.battery_pct, &hist_epoch);
+
+    plant_values_t v;
+    plant_values_fill(&v, live, &hist);
+    add_plant_values(o, &v);
+
+    if (e) {
         add_age_fields(o, true, age_s(now_uptime_s, e->last_seen_s));
         cJSON_AddItemToObject(o, "probe", probe_core_json(e));
         return o;
     }
 
-    /* Probe-less, OR assigned to a mac the radio has never actually heard
-     * yet (the probe route's "pre-assign a replacement probe" case, see
-     * api_v1.c's plants_probe_post comment) -- either way there is no live
-     * registry entry, so fall back to the plant's last known history
-     * record (spec §2's "keeps showing last known values, nothing is
-     * blanked"). This is a judgement call for the pending-probe sub-case
-     * (arguably "no data yet" could read as all-null instead of the
-     * PREVIOUS probe's last values) -- documented here rather than
-     * silently chosen: showing stale-but-real data until the new probe's
-     * first reading arrives is more useful than blanking a plant that
-     * still has a history. */
-    int16_t temp_dc; uint8_t moisture_pct, battery_pct; uint32_t lux, epoch; uint16_t cond;
-    bool found = plants_last_values(p->id, &temp_dc, &moisture_pct, &lux, &cond, &battery_pct, &epoch);
-    if (found) {
-        if (temp_dc != STORAGE_TEMP_NONE) cJSON_AddNumberToObject(o, "temp", temp_dc / 10.0);
-        else cJSON_AddNullToObject(o, "temp");
-        if (moisture_pct != STORAGE_U8_NONE) cJSON_AddNumberToObject(o, "moisture", moisture_pct);
-        else cJSON_AddNullToObject(o, "moisture");
-        if (lux != STORAGE_LUX_NONE) cJSON_AddNumberToObject(o, "lux", lux);
-        else cJSON_AddNullToObject(o, "lux");
-        if (cond != STORAGE_U16_NONE) cJSON_AddNumberToObject(o, "conductivity", cond);
-        else cJSON_AddNullToObject(o, "conductivity");
-        if (battery_pct != STORAGE_U8_NONE) cJSON_AddNumberToObject(o, "battery", battery_pct);
-        else cJSON_AddNullToObject(o, "battery");
+    /* Not heard since the restart: probe-less, a probe not heard again yet,
+     * or a pre-assigned replacement probe never heard at all (api_v1.c's
+     * plants_probe_post comment). The history doesn't record which probe a
+     * value came from, so these can't be told apart here; the age is that of
+     * the last history record. */
+    if (hist.found) {
         uint32_t age = 0;
-        bool known = reading_age(now_epoch, epoch, &age);
+        bool known = reading_age(now_epoch, hist_epoch, &age);
         add_age_fields(o, known, age);
     } else {
-        cJSON_AddNullToObject(o, "temp");
-        cJSON_AddNullToObject(o, "moisture");
-        cJSON_AddNullToObject(o, "lux");
-        cJSON_AddNullToObject(o, "conductivity");
-        cJSON_AddNullToObject(o, "battery");
         add_age_fields(o, false, 0);
     }
 
     if (p->mac_valid) {
-        /* Pending: assigned but never heard -- show the target mac with
-         * nulled-out live diagnostics rather than pretending it's fully
-         * unassigned. */
+        /* assigned but not heard since the restart: the target mac with
+         * nulled-out live diagnostics */
         cJSON *probe = cJSON_CreateObject();
         add_mac_str(probe, "mac", p->mac);
         cJSON_AddNullToObject(probe, "battery");
