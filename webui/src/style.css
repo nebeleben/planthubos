@@ -18,8 +18,6 @@
   color-scheme: light dark;
 
   /* Day palette: white bg with a light pastel-green touch. */
-  --logo-a: #8fd16f;
-  --logo-b: #2f7a43;
   --bg: #ffffff;
   --bg-alt: #f3f8f3;
   --panel-bg: #eaf4ea;
@@ -43,8 +41,6 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     /* Night palette: near-black bg with a dark pastel-green cast. */
-    --logo-a: #a9e08a;
-    --logo-b: #4f9a5c;
     --bg: #0c0f0d;
     --bg-alt: #10140f;
     --panel-bg: #151a16;
@@ -67,8 +63,6 @@
 }
 
 :root[data-theme='dark'] {
-  --logo-a: #a9e08a;
-  --logo-b: #4f9a5c;
   --bg: #0c0f0d;
   --bg-alt: #10140f;
   --panel-bg: #151a16;
@@ -155,6 +149,13 @@ a { color: var(--accent-strong); }
   width: 28px;
   height: 28px;
   flex: none;
+}
+
+/* At night a plain fill in the colour of the "PlantHub" title next to it
+   (both inherit it); a CSS fill overrides the shapes' fill="url(...)". */
+:root[data-theme='dark'] .app .brand-mark * { fill: currentColor; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .app .brand-mark * { fill: currentColor; }
 }
 
 .app h1 {
