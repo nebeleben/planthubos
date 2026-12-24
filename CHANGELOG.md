@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Hub page: at night the logo takes the colour of the "PlantHub" title (it
+  could show black in Safari).
+
 ## 1.2.1
 
 - Fix: after a restart the hub no longer blanks values it hasn't heard again

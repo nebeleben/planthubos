@@ -23,15 +23,16 @@ function Placeholder({ name }) {
 // pulling in an icon font/library for two shapes, and renders identically
 // across platforms (unlike emoji, whose glyph varies by OS).
 // The PlantHub logo ("sprout hub"): same geometry as website/src/img/logo.svg
-// and sprout_units() in hardware/enclosure/hood.scad. The gradient follows the
-// day/night theme through --logo-a / --logo-b.
+// and sprout_units() in hardware/enclosure/hood.scad. Green gradient by day
+// (fixed colours: WebKit can paint stops from CSS variables black); at night
+// style.css fills it in the title's colour.
 function LogoMark() {
   return (
     <svg class="brand-mark" viewBox="4 4 92 92" aria-hidden="true">
       <defs>
         <linearGradient id="hub-logo-g" gradientUnits="userSpaceOnUse" x1="88" y1="8" x2="14" y2="94">
-          <stop offset="0" style="stop-color:var(--logo-a)" />
-          <stop offset="1" style="stop-color:var(--logo-b)" />
+          <stop offset="0" stop-color="#8fd16f" />
+          <stop offset="1" stop-color="#2f7a43" />
         </linearGradient>
       </defs>
       <g fill="url(#hub-logo-g)">
