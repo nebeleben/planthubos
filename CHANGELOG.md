@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.2
 
 - Plants tab: a sensor not heard since a restart reads "not heard since
   restart" instead of "not heard yet" when the plant has data.
