@@ -1,12 +1,6 @@
 import { useEffect, useState } from 'preact/hooks'
 import { authHeaders } from '../lib/auth.js'
-
-function fmtAge(ageS) {
-  if (ageS == null) return 'never'
-  if (ageS < 90) return `${ageS}s ago`
-  if (ageS < 5400) return `${Math.round(ageS / 60)}m ago`
-  return `${Math.round(ageS / 3600)}h ago`
-}
+import { probeOptionLabel } from '../probe_status.js'
 
 function plantLabel(p) {
   return p.name || `Plant ${p.id}`
@@ -26,13 +20,6 @@ function ProbeSelect({ p, sensors, onAssigned }) {
   // replacement probe is in plants.bin but not in the registry snapshot).
   const macs = sensors.map((s) => s.mac)
   if (current && !macs.includes(current)) macs.unshift(current)
-
-  function describe(mac) {
-    const s = sensors.find((x) => x.mac === mac)
-    if (!s) return `${mac} · not heard yet`
-    const owner = s.plant_id != null && s.plant_id !== p.id ? ` · on ${s.owner_label}` : ''
-    return `${s.name || s.mac} · ${fmtAge(s.last_seen_s)}${owner}`
-  }
 
   async function onChange(e) {
     const val = e.currentTarget.value
@@ -55,7 +42,7 @@ function ProbeSelect({ p, sensors, onAssigned }) {
     <span class="assign-control">
       <select value={current} disabled={state === 'saving'} onChange={onChange}>
         <option value="">— no probe —</option>
-        {macs.map((m) => <option key={m} value={m}>{describe(m)}</option>)}
+        {macs.map((m) => <option key={m} value={m}>{probeOptionLabel(m, p, sensors)}</option>)}
       </select>
       {state === 'error' && <span class="error">failed</span>}
       {state === 'unauth' && <span class="error">unauthorized — set the hub key in Config</span>}

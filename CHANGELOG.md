@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Plants tab: a sensor not heard since a restart reads "not heard since
+  restart" instead of "not heard yet" when the plant has data.
 - Hub page: at night the logo takes the colour of the "PlantHub" title (it
   could show black in Safari).
 
