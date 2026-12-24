@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.1
 
 - Fix: after a restart the hub no longer blanks values it hasn't heard again
   yet. Each plant shows its last known values (also in `GET /api/v1/plants`),
