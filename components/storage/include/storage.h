@@ -20,6 +20,15 @@ typedef struct __attribute__((packed)) {
     uint16_t conductivity_us;
 } storage_rec_t;               /* exactly 16 bytes */
 
+/* A record with every value "none" (boot_id/rel_s 0). */
+storage_rec_t storage_rec_none(void);
+
+/* Fold a newer record into acc, value by value: each value present in newer
+ * (not the STORAGE_*_NONE marker) replaces acc's; boot_id/rel_s follow newer.
+ * Feeding rows oldest first leaves the newest present value per field --
+ * after a reboot the newest record alone can hold just one value. */
+void storage_rec_merge_newer(storage_rec_t *acc, const storage_rec_t *newer);
+
 typedef enum { STORAGE_TIER_RAW, STORAGE_TIER_HOURLY } storage_tier_t;
 
 typedef bool (*storage_resolve_fn)(void *rctx, uint16_t boot_id, uint32_t rel_s, uint32_t *epoch_out);

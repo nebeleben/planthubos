@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Fix: after a restart the hub no longer blanks values it hasn't heard again
+  yet. Each plant shows its last known values (also in `GET /api/v1/plants`),
+  and a sensor not heard since the restart reads "not heard since restart"
+  with the age of its last data, instead of "awaiting first reading".
 - Hub page: the new PlantHub logo in the header (it follows day/night) and
   as the browser-tab icon.
 - Case: the new PlantHub logo (a sprout growing out of the hub) replaces the

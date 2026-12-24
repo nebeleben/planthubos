@@ -73,3 +73,7 @@ $CC -Wall -Wextra -Werror -I../../components/plants/include \
 $CC -Wall -Wextra -Werror -I../../components/plants/include \
     test_plants_migrate.c ../../components/plants/plants_migrate.c ../../components/plants/plants_table.c -o test_plants_migrate
 ./test_plants_migrate
+
+$CC -Wall -Wextra -Werror -I../../components/webserver/include -I../../components/mibeacon/include -I../../components/storage/include \
+    test_plant_values.c ../../components/webserver/plant_values.c -o test_plant_values
+./test_plant_values
