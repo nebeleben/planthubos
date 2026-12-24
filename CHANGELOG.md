@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Case: the new PlantHub logo (a sprout growing out of the hub) replaces the
+  leaf on the hood front. Reprint `hood.stl` (and `hood_logo.stl`) only if you
+  want the new logo; everything else is unchanged.
+
 ## 1.2.0
 
 - InfluxDB: every point carries the tag `hub` (the hub's `hub_id`), so several

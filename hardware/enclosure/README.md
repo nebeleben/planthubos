@@ -22,7 +22,7 @@ the hood, so no hole leads into the electronics.
 |---|---|---|
 | 1 | `stl/plate.stl` | base plate, ASA or PETG |
 | 1 | `stl/hood.stl` | hood, ASA or PETG |
-| (1) | `stl/hood_logo.stl` | *optional:* the leaf in its own colour, see [Two-colour hood](#two-colour-hood-optional) |
+| (1) | `stl/hood_logo.stl` | *optional:* the logo in its own colour, see [Two-colour hood](#two-colour-hood-optional) |
 | 1 | `stl/grommet.stl` | two halves, **TPU 95A** |
 | 1 | `stl/blank_plug.stl` | closes the antenna hole; TPU or ASA/PETG |
 | 2 | M3 × 12 screws | cap head (ISO 4762) or pan head, head up to 5.6 mm wide |
@@ -52,17 +52,17 @@ need the board settings changed; see [Customising](#customising).
 
 ![Two-colour hood](img/hood_multicolor.png)
 
-With a multi-material printer (AMS or similar) the leaf can have its own colour.
-`stl/hood_logo.stl` fills the leaf recess flush, so the front stays flat.
+With a multi-material printer (AMS or similar) the logo can have its own colour.
+`stl/hood_logo.stl` fills the logo recess flush, so the front stays flat.
 
 1. Load `hood.stl` and `hood_logo.stl` **together**, in one import (Bambu Studio,
    OrcaSlicer and PrusaSlicer). When asked "load as a single object with multiple
-   parts?", say **yes**. The leaf then sits exactly in its recess.
-2. Give the hood one filament and the leaf part another.
-3. Print as usual. The leaf is only the first 5 layers (1.0 mm), because the hood
+   parts?", say **yes**. The logo then sits exactly in its recess.
+2. Give the hood one filament and the logo part another.
+3. Print as usual. The logo is only the first 5 layers (1.0 mm), because the hood
    prints front-face down, so the colour changes cost little time and filament.
 
-1.0 mm is thick enough for a white leaf to cover a dark hood behind it.
+1.0 mm is thick enough for a white logo to cover a dark hood behind it.
 - The two big parts take about 2 to 2½ hours each; the small parts a few minutes.
 
 ## Assembly
@@ -151,7 +151,7 @@ OpenSCAD use *Window → Customizer*, then *File → Export* each part with
 | `fit` | 0.3 | parts too tight → raise (up to 0.6); rattly → lower (down to 0.15) |
 | `grommet_interference` | 0.4 | how hard the grommet is squeezed |
 | `glow_spot` | true | thin spot in the front so the LED shows |
-| `logo` | true | the leaf on the front |
+| `logo` | true | the PlantHub logo (sprout hub) on the front |
 | `led_off`, `ipex_off`, `chip_off`, `pcb_*` | measured from a photo | **check your board with calipers before the first print**; a board up to 0.3 mm bigger than the defaults still fits |
 
 ## For developers

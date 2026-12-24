@@ -83,6 +83,9 @@ check sma_seal empty
 check logo_inlay_vs_hood under:0.01
 check logo_filled under:0.01
 check logo_opaque nonempty:1:20
+check logo_min_width under:0.05
+check logo_leaf_clearance empty
+check logo_led_clearance empty
 # extreme cables: long grip + thick cable, thin cable
 for X in "-D plug_len=40 -D cable_d=5" "-D cable_d=3" "-D plug_len=24" "-D fit=0.15" "-D fit=0.6"; do
   for c in board_vs_plate plug_vs_plate hood_vs_plate hood_vs_board plug_vs_hood sma_vs_plate_board \
