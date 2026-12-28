@@ -19,6 +19,9 @@
 - Fix: giving a plant its probe from the web page (Plants or Probes tab)
   failed. `POST /api/v1/plants/{id}/probe` now also takes the address as the
   hub prints it (`80:EA:CA:89:15:AC`), not only as 12 digits.
+- Fix: the battery level of MiFlora probes was never shown. The hub asked
+  the probe for it in a form the probe does not answer. It is read once a
+  day, from probes the hub hears with its own radio.
 - Fix: with more than 12 plants the history storage filled up and the hub
   silently stopped recording history for every plant.
 - A new plant is refused when the hub is full: the Plants tab shows how many

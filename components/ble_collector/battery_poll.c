@@ -42,11 +42,19 @@ static const char *TAG = "battery_poll";
  * poll_task wait loop below, not a separate timer. */
 #define POLL_WATCHDOG_S        30
 
-/* MiFlora battery/firmware characteristic 00001a02-0000-1000-8000-00805f9b34fb,
- * 128-bit little-endian byte array (BLE_UUID128_DECLARE order). */
-#define MIFLORA_BATT_UUID \
-    BLE_UUID128_DECLARE(0xfb, 0x34, 0x9b, 0x5f, 0x80, 0x00, 0x00, 0x80, \
-                         0x00, 0x10, 0x00, 0x00, 0x02, 0x1a, 0x00, 0x00)
+/* MiFlora battery/firmware characteristic 0x1A02; its first byte is the
+ * battery level in percent.
+ *
+ * Asked for by its 16-bit UUID, and it must stay that way. Up to 1.3.0 this
+ * was the same UUID written out in 128 bits
+ * (00001a02-0000-1000-8000-00805f9b34fb). The two are equal by the
+ * Bluetooth rules, but the MiFlora only compares the bytes it is sent: to
+ * the 128-bit form it answers ATT "attribute not found" (read_cb status
+ * 0x10A = 266), so every poll that got a connection still read nothing and
+ * no probe ever had a battery value. Seen on the test hub 2026-12-28: two
+ * of two reads failed with the 128-bit form, two of two succeeded (90 %,
+ * 100 %) with this one. */
+#define MIFLORA_BATT_UUID BLE_UUID16_DECLARE(0x1a02)
 
 /* ble_collector_resume_scan() -- see ble_collector_internal.h. */
 
