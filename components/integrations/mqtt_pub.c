@@ -290,10 +290,10 @@ static void sync_discovery(bool connected)
 }
 
 /* The one task that ever calls esp_mqtt_client_publish() for state/discovery
- * traffic. Drains s_queue: a STATE_UPDATE resolves the reporting mac to its
- * plant (plants_resolve_or_create() -- task context, allowed; this is one
- * of the sanctioned lazy-create call sites, since a DATA_EVENT mac is
- * always a real registry mac by construction), throttles to one state
+ * traffic. Drains s_queue: a STATE_UPDATE looks the reporting mac up in the
+ * plants table (a probe no plant has is skipped: since 1.3.0 the hub does
+ * not create plants, and an unassigned probe is not published), throttles
+ * to one state
  * publish per plant slot per 30s, and sends discovery first whenever that
  * slot hasn't seen it this MQTT session OR the plant's name has changed
  * since the cached one (a rename must re-publish discovery -- see
@@ -322,16 +322,14 @@ static void mqtt_pub_task(void *arg)
             continue;
         }
 
-        uint8_t plant_id = plants_resolve_or_create(msg.mac);
-        if (plant_id == 0) continue;   /* plants table full; already logged once/mac/boot */
+        plants_snapshot(&plants_snap);
+        int slot = plants_table_find_mac(&plants_snap, msg.mac);
+        if (slot < 0) continue;   /* unassigned probe: nothing to publish */
+        uint8_t plant_id = plants_snap.p[slot].id;
 
         data_core_snapshot(&reg_snap);
         int ridx = registry_find(&reg_snap, msg.mac);
-        if (ridx < 0) continue;   /* defensive: shouldn't happen, registry entries are never removed */
-
-        plants_snapshot(&plants_snap);
-        int slot = plants_table_find_id(&plants_snap, plant_id);
-        if (slot < 0) continue;   /* defensive: plants_resolve_or_create() just created/found it */
+        if (ridx < 0) continue;   /* the probe was deleted since this update was queued */
 
         if (s_slot_plant_id[slot] != plant_id) {
             /* Slot reused since we last saw it (or never seen) -- any

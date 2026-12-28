@@ -398,18 +398,10 @@ static uint8_t parse_plant_id(const char *s, const char **tail_out)
  * review forward note), and gets an empty "plants":[] array rather than a
  * crash.
  *
- * Also drives the auto-create sweep (final M8 review, M3): with the old
- * sensor<->plant API bridge gone (DoS rule, see plants_history_get()'s
- * comment above) and MQTT off by default, the sampler's periodic tick used
- * to be the ONLY driver of plant auto-creation -- a fresh hub could show
- * "No plants yet" for up to CONFIG_PLANTHUB_SAMPLE_INTERVAL_MIN minutes even
- * with a probe already reporting. plants_adopt_from_registry() is safe to
- * call from here specifically because `s_api_reg_snap` below is itself a
- * registry SNAPSHOT (data_core_snapshot()), never anything request-supplied
- * -- the DoS rule stays airtight: an unauthenticated caller still can't seed
- * a plant from data it controls, it can only nudge an already-live sensor's
- * plant into existing sooner. httpd task context; sanctioned lazy driver
- * per plants_adopt_from_registry()'s own doc comment in plants.h. */
+ * "max" is the number of plants the hub holds (PLANTS_MAX), so the UI can
+ * show "n of 16" and say why New plant is refused. Since 1.3.0 this route
+ * creates nothing: up to 1.2.x it gave every live unassigned probe a plant
+ * (see plants_create()'s comment in plants.h for why that went). */
 static esp_err_t plants_get(httpd_req_t *req)
 {
     /* s_api_plant_snap/s_api_reg_snap: too big for the httpd task stack;
@@ -417,16 +409,11 @@ static esp_err_t plants_get(httpd_req_t *req)
     data_core_snapshot(&s_api_reg_snap);
     uint32_t now_uptime_s = (uint32_t)(esp_timer_get_time() / 1000000);
 
-    plants_adopt_from_registry(&s_api_reg_snap, now_uptime_s,
-                                CONFIG_PLANTHUB_SAMPLE_INTERVAL_MIN * 60);
-
-    /* Re-snapshot AFTER the sweep above (not reusing an earlier one) so a
-     * plant it just created shows up in THIS response, not the next poll --
-     * the whole point of M3's latency fix. */
     plants_snapshot(&s_api_plant_snap);
     uint32_t now_epoch = timekeeper_now();
 
     cJSON *root = cJSON_CreateObject();
+    cJSON_AddNumberToObject(root, "max", PLANTS_MAX);
     cJSON *arr = cJSON_AddArrayToObject(root, "plants");
     for (int i = 0; i < PLANTS_MAX; i++) {
         if (!s_api_plant_snap.p[i].in_use) continue;
@@ -442,9 +429,9 @@ static esp_err_t plants_get(httpd_req_t *req)
  * own id) rather than duplicated, since storage.c's rings have been
  * plant-id keyed since Task 3 -- this is the non-bridged form.
  *
- * Deliberately does NOT auto-create. This is an open, unauthenticated GET,
- * and the Task 3 review's BINDING finding is that plants_resolve_or_create()
- * must never be driven by a request-supplied identifier: an attacker could
+ * Creates nothing. This is an open, unauthenticated GET, and the Task 3
+ * review's BINDING finding is that a plant must never come into being from
+ * a request-supplied identifier: an attacker could
  * otherwise exhaust the 16-slot plant table for free by GETting
  * /api/v1/plants/{1..255}/history for ids nobody ever created (the exact
  * hole the old mac-keyed bridge in history_get carried, and why this Task
@@ -513,16 +500,21 @@ static esp_err_t plants_history_get(httpd_req_t *req)
  * before its physical sensor even exists yet -- plants_create() never
  * takes a mac, only plants_assign()/the .../probe route below does). No
  * body fields are read (the spec's contract is a literal `{}`); nothing to
- * validate, mirroring nodes_pair_post's body-ignoring POST above. 409
- * {"error":"plant table full"} when all 16 (PLANTS_MAX) slots are taken. */
+ * validate, mirroring nodes_pair_post's body-ignoring POST above. A plant
+ * that does not fit is refused, and nothing is created:
+ *   409 {"error":"plant table full"}  all 16 (PLANTS_MAX) slots are taken
+ *   507 {"error":"storage full"}      no room for its history files
+ * (plants_create() reserves those before the plant exists.) */
 static esp_err_t plants_create_post(httpd_req_t *req)
 {
     if (!api_auth_ok(req)) return api_send_401(req);
-    uint8_t id = plants_create();
-    if (id == 0) {
-        httpd_resp_set_status(req, "409 Conflict");
+    uint8_t id = 0;
+    plants_create_result_t res = plants_create(&id);
+    if (res != PLANTS_CREATE_OK) {
+        bool storage = res == PLANTS_CREATE_STORAGE_FULL;
+        httpd_resp_set_status(req, storage ? "507 Insufficient Storage" : "409 Conflict");
         httpd_resp_set_type(req, "application/json");
-        httpd_resp_sendstr(req, "{\"error\":\"plant table full\"}");
+        httpd_resp_sendstr(req, storage ? "{\"error\":\"storage full\"}" : "{\"error\":\"plant table full\"}");
         return ESP_OK;
     }
     integrations_plants_changed();
@@ -593,7 +585,7 @@ static esp_err_t plants_rename_post(httpd_req_t *req, uint8_t id)
  * a mac currently assigned elsewhere is MOVED here, not duplicated; a plant
  * that already has a probe has it REPLACED; mac == NULL unassigns).
  *
- * Unlike plants_resolve_or_create() (NEVER fed a request-supplied mac --
+ * Unlike the open GETs (which never act on a request-supplied identifier --
  * see plants_history_get()'s comment above and the Task 3 review's binding
  * table-exhaustion finding it cites), this endpoint deliberately DOES
  * accept any well-formed mac from the request body, including one the

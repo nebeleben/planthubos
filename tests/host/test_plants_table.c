@@ -7,14 +7,36 @@ static const uint8_t MAC_A[6] = { 0x01, 0x02, 0x03, 0x04, 0x05, 0x06 };
 static const uint8_t MAC_B[6] = { 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F };
 static const uint8_t MAC_C[6] = { 0x11, 0x22, 0x33, 0x44, 0x55, 0x66 };
 
+/* The id the next create would give, without creating: a new plant's
+ * history space is reserved under that id before the plant exists. */
+static void test_peek_id(void)
+{
+    plants_table_t t;
+    plants_table_init(&t);
+    assert(plants_table_peek_id(&t) == 1);
+    assert(plants_table_peek_id(&t) == 1);                 /* peeking changes nothing */
+    assert(plants_table_create(&t, NULL) == 1);
+    assert(plants_table_peek_id(&t) == 2);
+    for (int i = 0; i < PLANTS_MAX - 1; i++) assert(plants_table_create(&t, NULL) != 0);
+    assert(plants_table_peek_id(&t) == 0);                 /* 16 in use */
+    assert(plants_table_create(&t, NULL) == 0);
+    assert(plants_table_delete(&t, 3));
+    assert(plants_table_peek_id(&t) == 17);                /* ids are not reused */
+    assert(plants_table_create(&t, NULL) == 17);
+    assert(plants_table_delete(&t, 5));
+    t.next_id = 0;                                         /* wrapped past 255 */
+    assert(plants_table_peek_id(&t) == 0);
+}
+
 int main(void)
 {
+    test_peek_id();
     plants_table_t t;
     plants_table_init(&t);
     assert(t.next_id == 1);
 
-    /* resolve(macA) creates plant 1 */
-    uint8_t id_a = plants_table_resolve(&t, MAC_A);
+    /* create(macA) makes plant 1 */
+    uint8_t id_a = plants_table_create(&t, MAC_A);
     assert(id_a == 1);
     assert(t.next_id == 2);
     int idx = plants_table_find_id(&t, 1);
@@ -23,13 +45,13 @@ int main(void)
     assert(t.p[idx].mac_valid);
     assert(memcmp(t.p[idx].mac, MAC_A, 6) == 0);
 
-    /* resolve(macA) again returns the same id, no dup created */
-    uint8_t id_a2 = plants_table_resolve(&t, MAC_A);
+    /* looking macA up finds that plant and creates nothing */
+    uint8_t id_a2 = t.p[plants_table_find_mac(&t, MAC_A)].id;
     assert(id_a2 == 1);
     assert(t.next_id == 2);
 
-    /* resolve(macB) -> 2 */
-    uint8_t id_b = plants_table_resolve(&t, MAC_B);
+    /* create(macB) -> 2 */
+    uint8_t id_b = plants_table_create(&t, MAC_B);
     assert(id_b == 2);
     assert(t.next_id == 3);
 
@@ -88,7 +110,7 @@ int main(void)
     assert(plants_table_find_id(&t, 2) == -1);
     assert(t.next_id == 4); /* delete never touches next_id */
 
-    uint8_t id_c = plants_table_resolve(&t, MAC_C);
+    uint8_t id_c = plants_table_create(&t, MAC_C);
     assert(id_c == 4);
     assert(t.next_id == 5);
 

@@ -115,21 +115,6 @@ static void sample_once(void)
                 ESP_LOGW(TAG, "hourly append failed for plant %u", p->id);
         }
     }
-
-    /* Auto-create sweep: a mac the registry already knows but no plant has
-     * claimed (a new sensor that appeared mid-uptime) gets a plant now, off
-     * the same registry snapshot taken above. It is sampled starting the
-     * NEXT tick, not this one -- the plant loop above already ran -- which
-     * is fine: the alternative (special-casing a just-created plant into
-     * this tick) buys one sample interval of latency at the cost of real
-     * complexity. Extracted to plants_adopt_from_registry() (final M8
-     * review, H1+M3) so api_v1.c's plants_get can drive the identical,
-     * liveness-gated sweep too instead of a fresh hub waiting up to
-     * interval_s for its first plant to appear -- see that function's doc
-     * comment in plants.h for the liveness gate and the DoS-rule boundary
-     * (registry-snapshot macs only, never a request-supplied one) both
-     * callers share. */
-    plants_adopt_from_registry(&reg_snap, now, interval_s);
 }
 
 static void sampler_task(void *arg)
