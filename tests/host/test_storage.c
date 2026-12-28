@@ -4,6 +4,8 @@
 #include <string.h>
 #include <unistd.h>
 #include <sys/stat.h>
+#include <sys/resource.h>
+#include <signal.h>
 #include "storage.h"
 
 static const uint8_t PLANT_ID = 7;
@@ -117,7 +119,7 @@ static int query_all(const char *dir, uint8_t id, storage_tier_t tier, rows_t *r
     return storage_query(dir, id, tier, 0, 0xFFFFFFFFu, resolve, NULL, row, rows);
 }
 
-/* An old file whose ring has wrapped: the newest 768 survive, in time order. */
+/* An old file whose ring has wrapped: the newest 767 survive, in time order. */
 static void test_convert_wrapped(void)
 {
     char dir[64]; tmp_dir(dir, sizeof(dir));
@@ -126,19 +128,19 @@ static void test_convert_wrapped(void)
     write_old_raw(dir, 9, OLD_RAW_SLOTS, 2500, recs, 1000);
 
     assert(storage_convert_all(dir) == 1);
-    assert(file_size(dir, "P9_raw.bin") == 768 * 16);
+    assert(file_size(dir, "P9_raw.bin") == 767 * 16);
     static rows_t rows;
-    assert(query_all(dir, 9, STORAGE_TIER_RAW, &rows) == 768);
-    assert(rows.epochs[0] == 1000000u + 900u * 233);
-    assert(rows.epochs[767] == 1000000u + 900u * 1000);
+    assert(query_all(dir, 9, STORAGE_TIER_RAW, &rows) == 767);
+    assert(rows.epochs[0] == 1000000u + 900u * 234);
+    assert(rows.epochs[766] == 1000000u + 900u * 1000);
     for (int i = 1; i < rows.n; i++) assert(rows.epochs[i] > rows.epochs[i - 1]);
 
     /* the ring keeps working: one more reading replaces the oldest */
     storage_rec_t r = mk(1, 900u * 1001, 5);
     assert(storage_append(dir, 9, STORAGE_TIER_RAW, &r) == 0);
-    assert(query_all(dir, 9, STORAGE_TIER_RAW, &rows) == 768);
-    assert(rows.epochs[767] == 1000000u + 900u * 1001);
-    assert(rows.epochs[0] == 1000000u + 900u * 234);
+    assert(query_all(dir, 9, STORAGE_TIER_RAW, &rows) == 767);
+    assert(rows.epochs[766] == 1000000u + 900u * 1001);
+    assert(rows.epochs[0] == 1000000u + 900u * 235);
 
     /* a second pass has nothing left to do */
     assert(storage_convert_all(dir) == 0);
@@ -172,7 +174,7 @@ static void test_convert_leaves_current(void)
     char dir[64]; tmp_dir(dir, sizeof(dir));
     storage_rec_t r = mk(1, 100, 1);
     assert(storage_append(dir, 3, STORAGE_TIER_RAW, &r) == 0);
-    assert(file_size(dir, "P3_raw.bin") == 768 * 16);
+    assert(file_size(dir, "P3_raw.bin") == 767 * 16);
     assert(storage_convert_all(dir) == 0);
     static rows_t rows;
     assert(query_all(dir, 3, STORAGE_TIER_RAW, &rows) == 1 && rows.epochs[0] == 1000100);
@@ -195,7 +197,7 @@ static void test_convert_odd_size(void)
     assert(storage_convert_all(dir) == 1);
     storage_rec_t r = mk(1, 100, 1);
     assert(storage_append(dir, 4, STORAGE_TIER_RAW, &r) == 0);
-    assert(file_size(dir, "P4_raw.bin") == 768 * 16);
+    assert(file_size(dir, "P4_raw.bin") == 767 * 16);
     static rows_t rows;
     assert(query_all(dir, 4, STORAGE_TIER_RAW, &rows) == 1 && rows.epochs[0] == 1000100);
     rm_dir(dir);
@@ -231,11 +233,15 @@ static void test_convert_ignores_other_files(void)
 static void test_reserve(void)
 {
     char dir[64]; tmp_dir(dir, sizeof(dir));
-    assert((STORAGE_RAW_CAP * 16) % 4096 == 0);   /* whole LittleFS blocks */
-    assert(STORAGE_RAW_CAP == 768 && STORAGE_HOURLY_CAP == 720);
+    /* Each ring fits 3 LittleFS blocks of 4096 bytes. A file's blocks carry
+     * the pointers of its block list, so three hold 4096 + 4092 + 4088
+     * bytes, not 12288: 768 records would take a fourth block. */
+    assert(STORAGE_RAW_CAP == 767 && STORAGE_HOURLY_CAP == 720);
+    assert(STORAGE_RAW_CAP * 16 <= 4096 + 4092 + 4088);
+    assert(STORAGE_HOURLY_CAP * 16 <= 4096 + 4092 + 4088);
 
     assert(storage_reserve(dir, 5) == 0);
-    assert(file_size(dir, "P5_raw.bin") == 768 * 16);
+    assert(file_size(dir, "P5_raw.bin") == 767 * 16);
     assert(file_size(dir, "P5_hr.bin") == 720 * 16);
     static rows_t rows;
     assert(query_all(dir, 5, STORAGE_TIER_RAW, &rows) == 0);   /* reserved, still empty */
@@ -259,9 +265,44 @@ static void test_reserve(void)
     rm_dir(dir);
 }
 
+/* The write that runs out of room can be the last one, when the buffered
+ * tail is flushed: the file must not count as reserved then. (On the hub
+ * that flush is what takes the file's last block.) */
+static void test_reserve_fails_on_the_last_flush(void)
+{
+    char dir[64]; tmp_dir(dir, sizeof(dir));
+    struct rlimit old, lim;
+    assert(getrlimit(RLIMIT_FSIZE, &old) == 0);
+    signal(SIGXFSZ, SIG_IGN);
+    lim = old;
+    lim.rlim_cur = (rlim_t)STORAGE_RAW_CAP * 16 - 1;   /* one byte short of the 15-minute file */
+    assert(setrlimit(RLIMIT_FSIZE, &lim) == 0);
+    int rc = storage_reserve(dir, 8);
+    assert(setrlimit(RLIMIT_FSIZE, &old) == 0);
+
+    assert(rc == -1);
+    assert(file_size(dir, "P8_raw.bin") == -1);
+    assert(file_size(dir, "P8_hr.bin") == -1);
+    rm_dir(dir);
+}
+
+/* A new plant must leave room to work in: every later write needs free
+ * blocks, so a plant that takes the last ones stops all history again. */
+static void test_room_left(void)
+{
+    assert(STORAGE_MIN_FREE_BYTES == 8 * 4096);
+    assert(storage_room_left(786432, 786432 - 8 * 4096) == true);       /* exactly the margin */
+    assert(storage_room_left(786432, 786432 - 8 * 4096 + 1) == false);
+    assert(storage_room_left(786432, 786432) == false);                 /* full */
+    assert(storage_room_left(786432, 800000) == false);                 /* used > total: no room */
+    assert(storage_room_left(786432, 400000) == true);
+}
+
 int main(void)
 {
     test_merge_newer();
+    test_reserve_fails_on_the_last_flush();
+    test_room_left();
     test_convert_wrapped();
     test_convert_two_boots();
     test_convert_leaves_current();

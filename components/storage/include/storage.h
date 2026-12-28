@@ -1,18 +1,24 @@
 #pragma once
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 /* Ring sizes, in records of 16 bytes. Both files are written at full size
  * when they are created, so a plant's cost is fixed from its first reading:
- *   15-minute ring: 768 records =  8 days = 12288 bytes = 3 LittleFS blocks
+ *   15-minute ring: 767 records =  8 days = 12272 bytes = 3 LittleFS blocks
  *   hourly ring:    720 records = 30 days = 11520 bytes = 3 LittleFS blocks
  * 6 blocks of 4 KB per plant; 16 plants take 96 of the 192 blocks of the
  * 768 KB data partition. Up to 1.2.x the 15-minute ring held 2880 records
  * (30 days, 12 blocks): only 12 plants fit, and a full partition stopped
  * every write, because LittleFS needs a free block to change a file. No
  * client reads 15-minute data older than 48 hours. storage_convert_all()
- * shrinks the old files. */
-#define STORAGE_RAW_CAP     768
+ * shrinks the old files.
+ *
+ * 767, not 768 (8 days less one reading): the blocks of a LittleFS file
+ * also hold the pointers of its block list, so three blocks carry
+ * 4096 + 4092 + 4088 = 12276 bytes. 768 records (12288 bytes) would take a
+ * fourth block per plant for one reading. */
+#define STORAGE_RAW_CAP     767
 #define STORAGE_HOURLY_CAP  720
 
 #define STORAGE_TEMP_NONE   INT16_MIN
@@ -56,6 +62,15 @@ void storage_reset_cache(void);
  * as it is. Returns 0, or -1 when a file could not be created (no space):
  * a file this call created is then removed again. */
 int  storage_reserve(const char *base, uint8_t plant_id);
+
+/* What must stay free after a new plant's files are reserved: 8 LittleFS
+ * blocks. Every later write needs free blocks (LittleFS never changes a
+ * block in place, and changing one record rewrites the file's blocks from
+ * there to its end, up to 3), so a plant that takes the last ones would
+ * stop every plant's history. total/used are the partition's sizes in
+ * bytes. */
+#define STORAGE_MIN_FREE_BYTES (8u * 4096u)
+bool storage_room_left(size_t total_bytes, size_t used_bytes);
 
 /* One-time conversion after an update from 1.2.x: rewrites every
  * P<id>_raw.bin in base whose size is not STORAGE_RAW_CAP records, keeping

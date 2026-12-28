@@ -335,7 +335,7 @@ typedef struct {
 
 /* Once c->failed is set we just return without sending further chunks; we
  * don't abort the underlying storage_query scan early, but that scan is
- * bounded (<=STORAGE_RAW_CAP == 2880 records) so letting it run to
+ * bounded (<=STORAGE_RAW_CAP records) so letting it run to
  * completion costs at most a bounded, harmless amount of wasted work. */
 static void hist_row(void *vctx, uint32_t epoch, const storage_rec_t *rec)
 {

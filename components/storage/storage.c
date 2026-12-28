@@ -103,7 +103,21 @@ static FILE *open_or_create(const char *path, uint32_t cap)
             return NULL;
         }
     }
+    /* The tail of the file is still in the stdio buffer here, and writing
+     * it out is what takes the file's last block: a full partition fails
+     * at this flush, not in the loop above. Unchecked, the caller would
+     * hold a file that is not there. */
+    if (fflush(f) != 0) {
+        fclose(f);
+        remove(path);
+        return NULL;
+    }
     return f;
+}
+
+bool storage_room_left(size_t total_bytes, size_t used_bytes)
+{
+    return used_bytes <= total_bytes && total_bytes - used_bytes >= STORAGE_MIN_FREE_BYTES;
 }
 
 static bool file_exists(const char *path)
@@ -130,8 +144,12 @@ int storage_reserve(const char *base, uint8_t plant_id)
                 if (created[u]) remove(path[u]);
             return -1;
         }
-        fclose(f);
         created[t] = !existed;
+        if (fclose(f) != 0) {
+            for (int u = 0; u <= t; u++)
+                if (created[u]) remove(path[u]);
+            return -1;
+        }
     }
     return 0;
 }
@@ -197,8 +215,12 @@ int storage_convert_all(const char *base)
     if (!d) return 0;
 
     /* Collect first, convert after: files are removed and created below,
-     * which must not happen under an open directory listing. */
-    bool is_raw[256] = { false };
+     * which must not happen under an open directory listing. Both buffers
+     * are static: this runs once, on the main task at start, whose stack is
+     * small (3.5 KB) and already carries the filesystem's own frames. */
+    static bool is_raw[256];
+    static char path[128];
+    memset(is_raw, 0, sizeof(is_raw));
     struct dirent *e;
     while ((e = readdir(d)) != NULL) {
         unsigned id = 0;
@@ -215,7 +237,6 @@ int storage_convert_all(const char *base)
     int converted = 0;
     for (unsigned id = 1; id <= 255; id++) {
         if (!is_raw[id]) continue;
-        char path[128];
         tier_path(path, sizeof(path), base, (uint8_t)id, STORAGE_TIER_RAW);
         FILE *f = fopen(path, "rb");
         if (!f) continue;
@@ -253,7 +274,11 @@ int storage_append(const char *base, uint8_t plant_id, storage_tier_t tier, cons
         fclose(f);
         return -1;
     }
-    fclose(f);
+    /* A record that did not reach the file is not stored: on a full
+     * partition the write above only fills the buffer and it is this close
+     * that fails. Up to 1.2.x the result was ignored, which is why a full
+     * hub stopped recording without a word in its log. */
+    if (fclose(f) != 0) return -1;
     c->next_idx = (c->next_idx + 1) % cap;
     return 0;
 }

@@ -4,6 +4,7 @@
 #include "timekeeper.h"
 #include "app_config.h"
 #include "esp_log.h"
+#include "esp_littlefs.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "nvs.h"
@@ -1034,9 +1035,22 @@ plants_create_result_t plants_create(uint8_t *id_out)
     xSemaphoreGive(s_mutex);
     if (want == 0) return PLANTS_CREATE_TABLE_FULL;
 
-    if (s_storage_base && storage_reserve(s_storage_base, want) != 0) {
-        ESP_LOGW(TAG, "plants_create: no room for plant %u's history files; refused", want);
-        return PLANTS_CREATE_STORAGE_FULL;
+    if (s_storage_base) {
+        if (storage_reserve(s_storage_base, want) != 0) {
+            ESP_LOGW(TAG, "plants_create: no room for plant %u's history files; refused", want);
+            return PLANTS_CREATE_STORAGE_FULL;
+        }
+        /* The files fit, but they must not take the room every later write
+         * needs (storage.h, STORAGE_MIN_FREE_BYTES): a plant that fills the
+         * partition stops all history, which is what this guards against.
+         * If the sizes cannot be read, the reservation alone decides. */
+        size_t total = 0, used = 0;
+        if (esp_littlefs_info("storage", &total, &used) == ESP_OK && !storage_room_left(total, used)) {
+            ESP_LOGW(TAG, "plants_create: plant %u would leave only %u free bytes; refused",
+                     want, (unsigned)(total > used ? total - used : 0));
+            remove_ring_files(want);
+            return PLANTS_CREATE_STORAGE_FULL;
+        }
     }
 
     xSemaphoreTake(s_mutex, portMAX_DELAY);
