@@ -218,6 +218,7 @@ static void handle_tick(void)
     /* Asked at every tick, not once at start: a node's power mode and its
      * firmware-update state both change while it runs. */
     if (!batt_sched_may_poll(swarm_store_role() == SWARM_ROLE_NODE,
+                             swarm_store_hub(NULL, NULL, NULL),
                              swarm_store_power_mode() == SWARM_PM_ALWAYS_ON,
                              node_ota_recv_active())) {
         return;

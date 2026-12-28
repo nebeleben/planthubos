@@ -34,10 +34,13 @@ int  batt_sched_pick(const batt_entry_t *tab, uint32_t now_s);
 bool batt_sched_forget(batt_entry_t *tab, const uint8_t mac[6]);
 
 /* May this device start a battery poll now? Asked before every attempt.
- * A hub always may. A node may when it runs always-on and is not receiving
- * a firmware update from its hub:
+ * A hub always may. A node may when it has a hub, runs always-on and is not
+ * receiving a firmware update from that hub:
+ *  - a node without a hub (searching for one, or back in the portal after a
+ *    failed pairing) has nobody to send the value to, and the search needs
+ *    the radio;
  *  - a battery-mode node is awake for 30 s per wake, less than one
  *    connection attempt may take, and every extra second awake costs its
  *    own battery -- it relays readings without battery levels;
  *  - a firmware update needs the node's one radio for itself. */
-bool batt_sched_may_poll(bool is_node, bool node_always_on, bool node_ota_active);
+bool batt_sched_may_poll(bool is_node, bool node_paired, bool node_always_on, bool node_ota_active);

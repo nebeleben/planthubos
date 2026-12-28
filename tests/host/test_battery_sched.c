@@ -25,16 +25,24 @@ static void test_forget(void)
     assert(batt_sched_pick(tab, 5000) == 0);
 }
 
-/* A hub always polls; a node only when always-on and not being updated. */
+/* A hub always polls; a node only when it has a hub, is always-on and is
+ * not being updated. */
 static void test_may_poll(void)
 {
-    for (int a = 0; a < 2; a++)
-        for (int o = 0; o < 2; o++)
-            assert(batt_sched_may_poll(false, a, o) == true);
-    assert(batt_sched_may_poll(true, true,  false) == true);
-    assert(batt_sched_may_poll(true, true,  true)  == false);
-    assert(batt_sched_may_poll(true, false, false) == false);
-    assert(batt_sched_may_poll(true, false, true)  == false);
+    for (int p = 0; p < 2; p++)
+        for (int a = 0; a < 2; a++)
+            for (int o = 0; o < 2; o++)
+                assert(batt_sched_may_poll(false, p, a, o) == true);
+    assert(batt_sched_may_poll(true, true,  true,  false) == true);
+    assert(batt_sched_may_poll(true, true,  true,  true)  == false);
+    assert(batt_sched_may_poll(true, true,  false, false) == false);
+    assert(batt_sched_may_poll(true, true,  false, true)  == false);
+    /* a node still searching for its hub, or back in the portal after a
+     * failed pairing: nobody to send the value to, and the search needs
+     * the radio */
+    assert(batt_sched_may_poll(true, false, true,  false) == false);
+    assert(batt_sched_may_poll(true, false, true,  true)  == false);
+    assert(batt_sched_may_poll(true, false, false, false) == false);
 }
 
 int main(void)
