@@ -3,7 +3,6 @@
 #include "mibeacon.h"
 #include "battery_sched.h"
 #include "ble_collector_internal.h"
-#include "swarm_store.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -151,11 +150,13 @@ esp_err_t ble_collector_start(void)
     ble_hs_cfg.reset_cb = on_reset;
     nimble_port_freertos_init(host_task);
 
-    /* Node role: battery polling connects out and would fight ESP-NOW
-     * timing on the node's single radio. Scanning/relaying (above) still
-     * runs on both roles; only the poll timer/task is hub-only. */
-    if (swarm_store_role() != SWARM_ROLE_NODE) {
-        battery_poll_start(s_batt_tab, s_batt_mutex);
-    }
+    /* The battery poller runs on hub and node alike: a probe that only a
+     * node hears can only be read by that node. The value reaches the hub
+     * in the node's next reading for that probe (swarm_reading_t's
+     * battery_pct). Until 1.3.0 a node never polled, out of worry that the
+     * connection would disturb ESP-NOW on its single radio.
+     * Whether a device may poll right now is decided at every tick, see
+     * batt_sched_may_poll(). */
+    battery_poll_start(s_batt_tab, s_batt_mutex);
     return ESP_OK;
 }

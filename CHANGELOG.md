@@ -21,7 +21,9 @@
   hub prints it (`80:EA:CA:89:15:AC`), not only as 12 digits.
 - Fix: the battery level of MiFlora probes was never shown. The hub asked
   the probe for it in a form the probe does not answer. It is read once a
-  day, from probes the hub hears with its own radio.
+  day. Nodes that are always on read it too, for the probes they hear, so a
+  probe out of the hub's reach shows it as well; update the nodes from the
+  Nodes tab to get this. Nodes in a battery mode do not read it.
 - Fix: with more than 12 plants the history storage filled up and the hub
   silently stopped recording history for every plant.
 - A new plant is refused when the hub is full: the Plants tab shows how many
