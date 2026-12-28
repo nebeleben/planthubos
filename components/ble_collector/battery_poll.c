@@ -34,13 +34,24 @@
 static const char *TAG = "battery_poll";
 
 #define POLL_TICK_S           60
-#define POLL_CONN_TIMEOUT_MS  10000
+
+/* How long one connection attempt may take. The hub shares its one radio
+ * with WiFi and ESP-NOW, so it catches only some of a probe's
+ * advertisements and a connection often needs many seconds. Measured on
+ * the test hub 2026-12-28: with 10 s, 6 of 13 attempts connected; with
+ * 30 s, 5 of 7 (one of them after 23.8 s). Scanning for readings is paused
+ * during an attempt, which costs at most 30 s per probe and hour. Must stay
+ * below POLL_WATCHDOG_S and POLL_TICK_S. */
+#define POLL_CONN_TIMEOUT_MS  30000
 
 /* Watchdog for a peer that accepts the connection but then never answers
  * the ATT read and never disconnects: without this, s_in_flight would stay
  * true forever and polling would silently stop for good. Bounded by the
- * poll_task wait loop below, not a separate timer. */
-#define POLL_WATCHDOG_S        30
+ * poll_task wait loop below, not a separate timer. Counted from the start
+ * of the attempt, so it has to be longer than POLL_CONN_TIMEOUT_MS. */
+#define POLL_WATCHDOG_S        45
+_Static_assert(POLL_WATCHDOG_S * 1000 > POLL_CONN_TIMEOUT_MS, "watchdog must outlast the connect timeout");
+_Static_assert(POLL_TICK_S > POLL_WATCHDOG_S, "an attempt must end before the next tick");
 
 /* MiFlora battery/firmware characteristic 0x1A02; its first byte is the
  * battery level in percent.
@@ -181,7 +192,7 @@ static int poll_gap_event(struct ble_gap_event *event, void *arg)
                 ble_gap_terminate(event->connect.conn_handle, BLE_ERR_REM_USER_CONN_TERM);
             }
         } else {
-            /* Connect failure or the 10s ble_gap_connect timeout land here
+            /* Connect failure or the ble_gap_connect timeout land here
              * with the same nonzero status -- both just retry in an hour
              * (last_attempt_s is already set). */
             ESP_LOGI(TAG, "battery poll connect failed/timed out: %d", event->connect.status);
