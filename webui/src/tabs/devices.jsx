@@ -117,7 +117,7 @@ function ProbeCard({ s, plants, open, onToggle, onAssigned, onRenamed, onDeleted
 
   return (
     <div class={`node-card${open ? ' open' : ''}`}>
-      <button type="button" class="node-card-header" onClick={onToggle} aria-expanded={open}>
+      <button type="button" class="node-card-header probe-header" onClick={onToggle} aria-expanded={open}>
         <span class="node-card-chevron" aria-hidden="true">▸</span>
         <span class="node-card-title">
           <span class="node-card-name">{s.name || s.mac}</span>
