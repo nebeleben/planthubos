@@ -1,7 +1,7 @@
 // What the dashboard says about a plant's probe (src/probe_status.js).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { probeStatus } from '../src/probe_status.js'
+import { probeStatus, probePlantLabel, plantCapLine } from '../src/probe_status.js'
 
 const live = { mac: 'AA', rssi: -60, battery: 80, via: null }
 const quiet = { mac: 'AA', rssi: null, battery: null, via: null }
@@ -50,4 +50,19 @@ test('own probe never heard, no data at all: "not heard yet"', () => {
   const fresh = { id: 4, probe: { mac: MAC, rssi: null }, temp: null, moisture: null, lux: null,
                   conductivity: null, battery: null, last_seen_s: null }
   assert.equal(probeOptionLabel(MAC, fresh, heard), `${MAC} · not heard yet`)
+})
+
+test('the plant a probe belongs to, for the Probes tab', () => {
+  const plants = [{ id: 1, name: 'Agastache East' }, { id: 21, name: '' }]
+  assert.equal(probePlantLabel({ plant_id: 1 }, plants), 'Agastache East')
+  assert.equal(probePlantLabel({ plant_id: 21 }, plants), 'Plant 21')   // unnamed plant
+  assert.equal(probePlantLabel({ plant_id: null }, plants), null)       // unassigned
+  assert.equal(probePlantLabel({ plant_id: 7 }, plants), null)          // plant not in the list
+})
+
+test('how many plants the hub holds, and when it is full', () => {
+  assert.deepEqual(plantCapLine(3, 16), { text: '3 of 16 plants', full: false })
+  assert.deepEqual(plantCapLine(1, 16), { text: '1 of 16 plants', full: false })
+  assert.deepEqual(plantCapLine(16, 16),
+    { text: '16 of 16 plants. The hub is full: delete a plant to add another.', full: true })
 })

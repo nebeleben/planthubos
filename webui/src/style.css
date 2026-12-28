@@ -517,6 +517,17 @@ progress {
 
 .node-card-mac { flex-shrink: 0; }
 
+/* Probes tab: the plant a probe belongs to, between its name and its age.
+   Shrinks first on a narrow screen; the name keeps its room. */
+.node-card-plant {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.85rem;
+}
+
 .node-card-age {
   flex-shrink: 0;
   white-space: nowrap;

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks'
 import { authHeaders } from '../lib/auth.js'
+import { probePlantLabel } from '../probe_status.js'
 
 function fmtAge(ageS) {
   if (ageS == null) return 'never'
@@ -72,9 +73,31 @@ function AssignControl({ s, plants, onAssigned }) {
 // seen while collapsed, details and controls in the body. The body stays
 // mounted (visibility toggled by the shared .node-card.open CSS), matching
 // the nodes tab's behavior.
-function ProbeCard({ s, plants, open, onToggle, onAssigned, onRenamed }) {
+function ProbeCard({ s, plants, open, onToggle, onAssigned, onRenamed, onDeleted }) {
   const [name, setName] = useState(s.name || '')
   const [state, setState] = useState('idle') // idle | saving | saved | error | unauth
+  const [deleting, setDeleting] = useState(false)
+  const plant = probePlantLabel(s, plants)
+
+  // Deleting forgets the probe on the hub: list entry, name and plant
+  // assignment (the plant and its history stay). Nothing blocks the mac, so
+  // a probe that is still in range is back, unassigned, within seconds --
+  // the dialog says so, or the delete would look broken.
+  async function del() {
+    if (!confirm(
+      `Delete ${s.name || s.mac}? Its name and its plant assignment are removed; the plant and its history stay. ` +
+      `A probe still in range comes back unassigned the next time it is heard.`
+    )) return
+    setDeleting(true)
+    try {
+      const res = await fetch(`/api/v1/sensors/${s.mac.replaceAll(':', '')}`, { method: 'DELETE', headers: authHeaders() })
+      if (res.ok) { onDeleted(s.mac); return }
+      alert(res.status === 401 ? 'unauthorized — set the hub key in Config' : 'delete failed')
+    } catch {
+      alert('hub not reachable')
+    }
+    setDeleting(false)
+  }
 
   async function save(e) {
     e.preventDefault()
@@ -100,6 +123,7 @@ function ProbeCard({ s, plants, open, onToggle, onAssigned, onRenamed }) {
           <span class="node-card-name">{s.name || s.mac}</span>
           {s.name && <span class="node-card-mac mono">{s.mac}</span>}
         </span>
+        <span class={`node-card-plant${plant ? '' : ' hint'}`}>{plant || 'unassigned'}</span>
         <span class="node-card-age hint">{fmtAge(s.last_seen_s)}</span>
       </button>
       <div class="node-card-body">
@@ -123,6 +147,9 @@ function ProbeCard({ s, plants, open, onToggle, onAssigned, onRenamed }) {
         <div class="node-card-row">
           <span class="hint">Assigned to</span>
           <AssignControl s={s} plants={plants} onAssigned={onAssigned} />
+        </div>
+        <div class="node-card-row">
+          <button type="button" class="btn-destructive" onClick={del} disabled={deleting}>{deleting ? '…' : 'Delete'}</button>
         </div>
       </div>
     </div>
@@ -166,6 +193,13 @@ export function DevicesTab() {
     setSensors((prev) => prev.map((s) => (s.mac === mac ? { ...s, name } : s)))
   }
 
+  // The deleted probe also left its plant: refetch both lists rather than
+  // patching two pieces of state, same reasoning as onAssigned above.
+  function onDeleted(mac) {
+    setSensors((prev) => prev.filter((s) => s.mac !== mac))
+    return refresh().catch(() => {})
+  }
+
   if (error) return <p class="error">Hub not reachable.</p>
   if (!sensors || !plants) return <p class="placeholder">Loading…</p>
 
@@ -174,12 +208,13 @@ export function DevicesTab() {
       <div class="panel">
         <h2>Probes</h2>
         {sensors.length === 0 ? (
-          <p class="placeholder">No sensors discovered yet. MiFlora devices are discovered automatically — bring one in range.</p>
+          <p class="placeholder">No probes heard yet. A MiFlora sensor in range shows up here by itself; assign it to a plant to record its readings.</p>
         ) : (
           <div class="node-cards">
             {sensors.map((s) => (
               <ProbeCard key={s.mac} s={s} plants={plants} open={!!openMap[s.mac]}
-                         onToggle={() => toggleProbe(s.mac)} onAssigned={onAssigned} onRenamed={onRenamed} />
+                         onToggle={() => toggleProbe(s.mac)} onAssigned={onAssigned} onRenamed={onRenamed}
+                         onDeleted={onDeleted} />
             ))}
           </div>
         )}

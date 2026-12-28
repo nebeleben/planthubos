@@ -35,3 +35,22 @@ export function probeOptionLabel(mac, plant, sensors) {
   const owner = s.plant_id != null && s.plant_id !== plant.id ? ` · on ${s.owner_label}` : ''
   return `${s.name || s.mac} · ${fmtAge(s.last_seen_s)}${owner}`
 }
+
+// The Probes tab's collapsed row: which plant a probe belongs to. sensor is
+// a GET /api/v1/sensors row, plants the GET /api/v1/plants list. null means
+// "unassigned": no plant, or a plant that is not in the list (any more).
+export function probePlantLabel(sensor, plants) {
+  if (sensor.plant_id == null) return null
+  const p = plants.find((x) => x.id === sensor.plant_id)
+  if (!p) return null
+  return p.name || `Plant ${p.id}`
+}
+
+// The Plants tab's count line. max comes from GET /api/v1/plants. At max the
+// hub refuses a new plant, so the tab says why instead of letting the button
+// fail.
+export function plantCapLine(count, max) {
+  const full = count >= max
+  const text = `${count} of ${max} plants` + (full ? '. The hub is full: delete a plant to add another.' : '')
+  return { text, full }
+}

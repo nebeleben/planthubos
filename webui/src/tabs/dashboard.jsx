@@ -188,7 +188,7 @@ export function DashboardTab() {
   if (status === 'loading') return <p class="placeholder">Loading…</p>
   if (status === 'error') return <p class="error">Hub not reachable — retrying via SSE…</p>
   if (plants.length === 0)
-    return <p class="placeholder">No plants yet. Plants appear automatically once a MiFlora sensor is heard, or add one manually on the Probes tab.</p>
+    return <p class="placeholder">No plants yet. Create one on the Plants tab, then give it a probe there or on the Probes tab.</p>
   return (
     <div>
       {reconnecting && <p class="banner">Reconnecting to hub…</p>}
