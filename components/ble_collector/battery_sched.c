@@ -46,3 +46,14 @@ int batt_sched_pick(const batt_entry_t *tab, uint32_t now_s)
     }
     return best_idx;
 }
+
+bool batt_sched_forget(batt_entry_t *tab, const uint8_t mac[6])
+{
+    for (int i = 0; i < BATT_MAX_SENSORS; i++) {
+        if (tab[i].in_use && memcmp(tab[i].mac, mac, 6) == 0) {
+            memset(&tab[i], 0, sizeof(tab[i]));
+            return true;
+        }
+    }
+    return false;
+}

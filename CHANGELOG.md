@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.3.0
+
+- **The hub no longer creates plants by itself.** A new sensor shows up on
+  the Probes tab, unassigned, until you give it to a plant: create the plant
+  on the Plants tab and pick its probe there. Plants you already have stay
+  as they are. An unassigned probe is not recorded and not sent to MQTT or
+  InfluxDB.
+- Probes tab: each probe shows the plant it belongs to, and can be deleted
+  (`DELETE /api/v1/sensors/{mac}`). Deleting removes its name and its plant
+  assignment; the plant and its history stay. A probe still in range comes
+  back unassigned the next time it is heard.
+- History now fits 16 plants. 15-minute readings are kept for 8 days (they
+  were kept for 30, but only the Day view ever used them); hourly values are
+  kept for 30 days as before, so the Week and Month views are unchanged. The
+  first start after the update converts the stored history, keeping the
+  newest 8 days of 15-minute readings.
+- Fix: giving a plant its probe from the web page (Plants or Probes tab)
+  failed. `POST /api/v1/plants/{id}/probe` now also takes the address as the
+  hub prints it (`80:EA:CA:89:15:AC`), not only as 12 digits.
+- Fix: with more than 12 plants the history storage filled up and the hub
+  silently stopped recording history for every plant.
+- A new plant is refused when the hub is full: the Plants tab shows how many
+  plants the hub holds ("3 of 16 plants"), `GET /api/v1/plants` carries
+  `max`, and `POST /api/v1/plants` answers `409` (16 plants) or `507` (no
+  room for its history).
+
 ## 1.2.2
 
 - Plants tab: a sensor not heard since a restart reads "not heard since

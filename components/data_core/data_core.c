@@ -109,3 +109,12 @@ bool data_core_submit_battery(const uint8_t mac[6], uint8_t pct)
                    (void *)mac, 6, 0 /* don't block the battery poller task */);
     return true;
 }
+
+bool data_core_forget(const uint8_t mac[6])
+{
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    bool had = registry_remove(&s_registry, mac);
+    xSemaphoreGive(s_mutex);
+    if (had) ESP_LOGI(TAG, "forgot probe " MACSTR_FMT, MAC_ARG(mac));
+    return had;
+}

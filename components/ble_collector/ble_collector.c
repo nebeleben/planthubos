@@ -56,6 +56,14 @@ void ble_collector_resume_scan(void)
     start_scan();
 }
 
+void ble_collector_forget(const uint8_t mac[6])
+{
+    if (!s_batt_mutex) return;   /* collector not started: no table to clean */
+    xSemaphoreTake(s_batt_mutex, portMAX_DELAY);
+    batt_sched_forget(s_batt_tab, mac);
+    xSemaphoreGive(s_batt_mutex);
+}
+
 static int gap_event(struct ble_gap_event *event, void *arg)
 {
     switch (event->type) {

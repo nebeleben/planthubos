@@ -517,6 +517,36 @@ progress {
 
 .node-card-mac { flex-shrink: 0; }
 
+/* Probes tab: the plant a probe belongs to, between its name and its age.
+   It takes at most 45% of the row, so a long plant name is cut before the
+   probe's own name is. */
+.node-card-plant {
+  flex: 0 1 auto;
+  max-width: 45%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.85rem;
+}
+
+/* On a phone name, address, plant and age do not fit one row: the plant
+   moves to a second row, under the name. Only the probe cards do this
+   (.probe-header); the node cards share the header and have no plant. */
+@media (max-width: 560px) {
+  .probe-header { flex-wrap: wrap; row-gap: 2px; }
+  /* the address gives way before the name does ("Number14", not "N…") */
+  .probe-header .node-card-name { flex-shrink: 0; max-width: 70%; }
+  .probe-header .node-card-mac { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .probe-header .node-card-age { order: 2; }
+  .probe-header .node-card-plant {
+    order: 3;
+    flex-basis: 100%;
+    max-width: 100%;
+    padding-left: 1.3rem;
+  }
+}
+
 .node-card-age {
   flex-shrink: 0;
   white-space: nowrap;

@@ -15,8 +15,59 @@ static mibeacon_t mk(uint8_t mac_last, uint8_t cnt, int16_t temp_dc)
     return m;
 }
 
+/* A deleted probe is gone, its slot is free, and it comes back fresh. */
+static void test_remove(void)
+{
+    registry_t r;
+    registry_init(&r);
+    mibeacon_t a1 = mk(0x0A, 1, 215);
+    mibeacon_t a2 = mk(0x0A, 2, 0);
+    a2.has_temp = false; a2.has_moisture = true; a2.moisture_pct = 40;
+    mibeacon_t b1 = mk(0x0B, 1, 190);
+    assert(registry_update(&r, &a1, 100) == 1);
+    assert(registry_update(&r, &a2, 110) == 1);
+    assert(registry_set_battery(&r, a1.mac, 77, 120) == 1);
+    assert(registry_update(&r, &b1, 130) == 1);
+    assert(registry_count(&r) == 2);
+
+    assert(registry_remove(&r, a1.mac) == true);
+    assert(registry_find(&r, a1.mac) == -1 && registry_count(&r) == 1);
+    int ib = registry_find(&r, b1.mac);
+    assert(ib >= 0 && r.sensors[ib].latest.temp_dc == 190 && r.sensors[ib].last_seen_s == 130);
+    assert(registry_remove(&r, a1.mac) == false);                /* already gone */
+
+    /* heard again: a new entry holding only what this frame carries, even
+     * with the frame counter it had when it was deleted */
+    mibeacon_t a3 = mk(0x0A, 2, 0);
+    a3.has_temp = false; a3.has_lux = true; a3.lux = 100;
+    assert(registry_update(&r, &a3, 200) == 1);
+    int ia = registry_find(&r, a1.mac);
+    assert(ia >= 0 && r.sensors[ia].last_seen_s == 200);
+    assert(r.sensors[ia].latest.has_lux && r.sensors[ia].latest.lux == 100);
+    assert(!r.sensors[ia].latest.has_temp && !r.sensors[ia].latest.has_moisture &&
+           !r.sensors[ia].latest.has_battery && !r.sensors[ia].via_node_valid);
+}
+
+static void test_remove_frees_a_slot(void)
+{
+    registry_t r;
+    registry_init(&r);
+    for (int i = 0; i < REGISTRY_MAX_SENSORS; i++) {
+        mibeacon_t m = mk((uint8_t)(0x20 + i), 1, 200);
+        assert(registry_update(&r, &m, 10) == 1);
+    }
+    mibeacon_t extra = mk(0x90, 1, 200);
+    assert(registry_update(&r, &extra, 20) == -1);               /* full */
+    mibeacon_t gone = mk(0x25, 1, 200);
+    assert(registry_remove(&r, gone.mac) == true);
+    assert(registry_update(&r, &extra, 30) == 1);
+    assert(registry_count(&r) == REGISTRY_MAX_SENSORS);
+}
+
 int main(void)
 {
+    test_remove();
+    test_remove_frees_a_slot();
     registry_t r;
     registry_init(&r);
     assert(registry_count(&r) == 0);

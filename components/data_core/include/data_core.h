@@ -61,3 +61,8 @@ void      data_core_clear_node_attribution(const uint8_t node_mac[6]);
  * (e.g. a scheduler's last_ok_s) when this returns false, or a reading
  * that was actually dropped would wrongly stop being retried. */
 bool      data_core_submit_battery(const uint8_t mac[6], uint8_t pct);
+
+/* Forgets a probe the user deleted (registry_remove()). Returns true if the
+ * registry had it. No event is posted: nothing reads a sensor that is gone,
+ * and the lists the UI shows are fetched, not pushed. */
+bool      data_core_forget(const uint8_t mac[6]);

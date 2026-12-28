@@ -2,7 +2,9 @@
 #include "app_config.h"
 #include "wifi_manager.h"
 #include "data_core.h"
+#include "ble_collector.h"
 #include "sensors_json.h"
+#include "mac_parse.h"
 #include "storage.h"
 #include "timekeeper.h"
 #include "plants.h"
@@ -334,7 +336,7 @@ typedef struct {
 
 /* Once c->failed is set we just return without sending further chunks; we
  * don't abort the underlying storage_query scan early, but that scan is
- * bounded (<=STORAGE_RAW_CAP == 2880 records) so letting it run to
+ * bounded (<=STORAGE_RAW_CAP records) so letting it run to
  * completion costs at most a bounded, harmless amount of wasted work. */
 static void hist_row(void *vctx, uint32_t epoch, const storage_rec_t *rec)
 {
@@ -398,18 +400,10 @@ static uint8_t parse_plant_id(const char *s, const char **tail_out)
  * review forward note), and gets an empty "plants":[] array rather than a
  * crash.
  *
- * Also drives the auto-create sweep (final M8 review, M3): with the old
- * sensor<->plant API bridge gone (DoS rule, see plants_history_get()'s
- * comment above) and MQTT off by default, the sampler's periodic tick used
- * to be the ONLY driver of plant auto-creation -- a fresh hub could show
- * "No plants yet" for up to CONFIG_PLANTHUB_SAMPLE_INTERVAL_MIN minutes even
- * with a probe already reporting. plants_adopt_from_registry() is safe to
- * call from here specifically because `s_api_reg_snap` below is itself a
- * registry SNAPSHOT (data_core_snapshot()), never anything request-supplied
- * -- the DoS rule stays airtight: an unauthenticated caller still can't seed
- * a plant from data it controls, it can only nudge an already-live sensor's
- * plant into existing sooner. httpd task context; sanctioned lazy driver
- * per plants_adopt_from_registry()'s own doc comment in plants.h. */
+ * "max" is the number of plants the hub holds (PLANTS_MAX), so the UI can
+ * show "n of 16" and say why New plant is refused. Since 1.3.0 this route
+ * creates nothing: up to 1.2.x it gave every live unassigned probe a plant
+ * (see plants_create()'s comment in plants.h for why that went). */
 static esp_err_t plants_get(httpd_req_t *req)
 {
     /* s_api_plant_snap/s_api_reg_snap: too big for the httpd task stack;
@@ -417,16 +411,11 @@ static esp_err_t plants_get(httpd_req_t *req)
     data_core_snapshot(&s_api_reg_snap);
     uint32_t now_uptime_s = (uint32_t)(esp_timer_get_time() / 1000000);
 
-    plants_adopt_from_registry(&s_api_reg_snap, now_uptime_s,
-                                CONFIG_PLANTHUB_SAMPLE_INTERVAL_MIN * 60);
-
-    /* Re-snapshot AFTER the sweep above (not reusing an earlier one) so a
-     * plant it just created shows up in THIS response, not the next poll --
-     * the whole point of M3's latency fix. */
     plants_snapshot(&s_api_plant_snap);
     uint32_t now_epoch = timekeeper_now();
 
     cJSON *root = cJSON_CreateObject();
+    cJSON_AddNumberToObject(root, "max", PLANTS_MAX);
     cJSON *arr = cJSON_AddArrayToObject(root, "plants");
     for (int i = 0; i < PLANTS_MAX; i++) {
         if (!s_api_plant_snap.p[i].in_use) continue;
@@ -442,9 +431,9 @@ static esp_err_t plants_get(httpd_req_t *req)
  * own id) rather than duplicated, since storage.c's rings have been
  * plant-id keyed since Task 3 -- this is the non-bridged form.
  *
- * Deliberately does NOT auto-create. This is an open, unauthenticated GET,
- * and the Task 3 review's BINDING finding is that plants_resolve_or_create()
- * must never be driven by a request-supplied identifier: an attacker could
+ * Creates nothing. This is an open, unauthenticated GET, and the Task 3
+ * review's BINDING finding is that a plant must never come into being from
+ * a request-supplied identifier: an attacker could
  * otherwise exhaust the 16-slot plant table for free by GETting
  * /api/v1/plants/{1..255}/history for ids nobody ever created (the exact
  * hole the old mac-keyed bridge in history_get carried, and why this Task
@@ -513,16 +502,21 @@ static esp_err_t plants_history_get(httpd_req_t *req)
  * before its physical sensor even exists yet -- plants_create() never
  * takes a mac, only plants_assign()/the .../probe route below does). No
  * body fields are read (the spec's contract is a literal `{}`); nothing to
- * validate, mirroring nodes_pair_post's body-ignoring POST above. 409
- * {"error":"plant table full"} when all 16 (PLANTS_MAX) slots are taken. */
+ * validate, mirroring nodes_pair_post's body-ignoring POST above. A plant
+ * that does not fit is refused, and nothing is created:
+ *   409 {"error":"plant table full"}  all 16 (PLANTS_MAX) slots are taken
+ *   507 {"error":"storage full"}      no room for its history files
+ * (plants_create() reserves those before the plant exists.) */
 static esp_err_t plants_create_post(httpd_req_t *req)
 {
     if (!api_auth_ok(req)) return api_send_401(req);
-    uint8_t id = plants_create();
-    if (id == 0) {
-        httpd_resp_set_status(req, "409 Conflict");
+    uint8_t id = 0;
+    plants_create_result_t res = plants_create(&id);
+    if (res != PLANTS_CREATE_OK) {
+        bool storage = res == PLANTS_CREATE_STORAGE_FULL;
+        httpd_resp_set_status(req, storage ? "507 Insufficient Storage" : "409 Conflict");
         httpd_resp_set_type(req, "application/json");
-        httpd_resp_sendstr(req, "{\"error\":\"plant table full\"}");
+        httpd_resp_sendstr(req, storage ? "{\"error\":\"storage full\"}" : "{\"error\":\"plant table full\"}");
         return ESP_OK;
     }
     integrations_plants_changed();
@@ -588,12 +582,13 @@ static esp_err_t plants_rename_post(httpd_req_t *req, uint8_t id)
     return ESP_OK;
 }
 
-/* POST /api/v1/plants/{id}/probe {"mac":"MAC12"|null} -- assign, move, or
+/* POST /api/v1/plants/{id}/probe {"mac":"AA:BB:CC:DD:EE:FF"|"MAC12"|null}
+ * (either form, mac_parse.h) -- assign, move, or
  * unassign id's probe (plants_table_assign()'s semantics, plants_table.h:
  * a mac currently assigned elsewhere is MOVED here, not duplicated; a plant
  * that already has a probe has it REPLACED; mac == NULL unassigns).
  *
- * Unlike plants_resolve_or_create() (NEVER fed a request-supplied mac --
+ * Unlike the open GETs (which never act on a request-supplied identifier --
  * see plants_history_get()'s comment above and the Task 3 review's binding
  * table-exhaustion finding it cites), this endpoint deliberately DOES
  * accept any well-formed mac from the request body, including one the
@@ -637,7 +632,7 @@ static esp_err_t plants_probe_post(httpd_req_t *req, uint8_t id)
     bool ok_body;
     if (mac_j != NULL && cJSON_IsNull(mac_j)) {
         ok_body = true;   /* mac_ptr stays NULL: unassign */
-    } else if (mac_j != NULL && cJSON_IsString(mac_j) && parse_mac12(mac_j->valuestring, mac)) {
+    } else if (mac_j != NULL && cJSON_IsString(mac_j) && mac_parse_str(mac_j->valuestring, mac)) {
         mac_ptr = mac;
         ok_body = true;
     } else {
@@ -1509,6 +1504,43 @@ static esp_err_t sensors_rename_post(httpd_req_t *req)
     return ESP_OK;
 }
 
+/* DELETE /api/v1/sensors/{MAC12} -- forget a probe: it leaves the probe
+ * list and the battery-poll schedule, loses its name, and is taken away
+ * from its plant. The plant and its history stay (deleting a probe is not
+ * deleting a plant), and the plant goes on showing its last known values.
+ *
+ * This is the only way a probe ever leaves the list: the registry keeps
+ * every probe it has heard, 16 at most, so without it probes that are gone
+ * for good block the slots of new ones until the next restart.
+ *
+ * A probe still in range is heard again within seconds and comes back,
+ * unnamed and unassigned -- nothing here blocks a mac. Any well-formed mac
+ * answers {"ok":true}, known or not: afterwards the hub knows nothing about
+ * it either way. A trailing path is refused (404), same rule as
+ * plants_delete_delete(): a destructive route takes no arbitrary suffix. */
+static esp_err_t sensors_delete_delete(httpd_req_t *req)
+{
+    if (!api_auth_ok(req)) return api_send_401(req);
+
+    const char *tail = req->uri + strlen("/api/v1/sensors/");
+    uint8_t mac[6];
+    if (!parse_mac12(tail, mac) || (tail[12] != '\0' && tail[12] != '?')) {
+        httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "unknown sensors route");
+        return ESP_OK;
+    }
+
+    /* The plant first: once the registry entry is gone, the plant must not
+     * still point at a probe the user was told is deleted. */
+    plants_unassign_mac(mac);   /* like POST .../probe: an assignment is no discovery change */
+    app_config_clear_sensor_name(mac);
+    data_core_forget(mac);
+    ble_collector_forget(mac);
+
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_sendstr(req, "{\"ok\":true}");
+    return ESP_OK;
+}
+
 /* POST /api/v1/factory_reset {"wipe_data":bool} -- network-triggered
  * factory reset, claimed hubs only. Two deliberate gates: a 403 when the
  * hub is unclaimed (an unclaimed hub's mutations are otherwise open, but
@@ -1584,6 +1616,8 @@ void api_v1_register(httpd_handle_t server)
      * particular isn't just re-registered under this prefix). */
     httpd_uri_t sensors_rn = { .uri = "/api/v1/sensors/*", .method = HTTP_POST, .handler = sensors_rename_post };
     ESP_ERROR_CHECK(httpd_register_uri_handler(server, &sensors_rn));
+    httpd_uri_t sensors_del = { .uri = "/api/v1/sensors/*", .method = HTTP_DELETE, .handler = sensors_delete_delete };
+    ESP_ERROR_CHECK(httpd_register_uri_handler(server, &sensors_del));
     httpd_uri_t sensors = { .uri = "/api/v1/sensors", .method = HTTP_GET, .handler = sensors_get };
     ESP_ERROR_CHECK(httpd_register_uri_handler(server, &sensors));
 

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks'
 import { authHeaders } from '../lib/auth.js'
-import { probeOptionLabel } from '../probe_status.js'
+import { probeOptionLabel, plantCapLine } from '../probe_status.js'
 
 function plantLabel(p) {
   return p.name || `Plant ${p.id}`
@@ -114,10 +114,16 @@ export function PlantsTab() {
   const [sensors, setSensors] = useState(null)
   const [error, setError] = useState(false)
   const [creating, setCreating] = useState(false)
+  // How many plants the hub holds: "max" in GET /api/v1/plants since 1.3.0.
+  // 16 is what every hub before that had.
+  const [max, setMax] = useState(16)
 
   function refresh(signal) {
     return Promise.all([
-      fetch('/api/v1/plants', { signal }).then((r) => r.json()).then((d) => setPlants(d.plants)),
+      fetch('/api/v1/plants', { signal }).then((r) => r.json()).then((d) => {
+        setPlants(d.plants)
+        if (d.max != null) setMax(d.max)
+      }),
       fetch('/api/v1/sensors', { signal }).then((r) => r.json()).then((d) => setSensors(d.sensors)),
     ])
   }
@@ -161,7 +167,10 @@ export function PlantsTab() {
       } else if (res.status === 401) {
         alert('unauthorized — set the hub key in Config')
       } else if (res.status === 409) {
-        alert('plant table is full (16 max) — delete one first')
+        alert(`the hub holds ${max} plants at most — delete one first`)
+      } else if (res.status === 507) {
+        // the hub reserves a plant's history space when it creates it
+        alert('storage is full — delete a plant first')
       } else {
         alert('create failed')
       }
@@ -179,6 +188,7 @@ export function PlantsTab() {
   // into every ProbeSelect.
   const label = new Map(plants.map((p) => [p.id, plantLabel(p)]))
   const sensorsL = sensors.map((s) => ({ ...s, owner_label: label.get(s.plant_id) ?? `Plant ${s.plant_id}` }))
+  const cap = plantCapLine(plants.length, max)
 
   return (
     <div>
@@ -196,9 +206,11 @@ export function PlantsTab() {
           </table></div>
         )}
         <p>
-          <button class="btn-primary" onClick={doCreate} disabled={creating}>{creating ? 'Creating…' : 'New plant'}</button>
+          <button class="btn-primary" onClick={doCreate} disabled={creating || cap.full}>{creating ? 'Creating…' : 'New plant'}</button>
+          <span class="hint">{cap.text}</span>
         </p>
         <p class="infobox">
+          A new probe is not given a plant by the hub: create the plant here and pick its probe.
           A plant keeps its history even when its probe changes — swap a broken probe by
           assigning the new one here. Picking a probe that belongs to another plant moves it.
         </p>

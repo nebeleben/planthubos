@@ -24,12 +24,16 @@ void plants_table_init(plants_table_t *t);
  * when the table is full OR next_id would wrap past 255. */
 uint8_t plants_table_create(plants_table_t *t, const uint8_t *mac_or_null);
 
+/* The id the next plants_table_create() would return, or 0 when it would
+ * refuse (table full, or ids used up). Changes nothing: plants.c reserves a
+ * new plant's history files under this id before it creates the plant, so a
+ * refused plant uses up no id. */
+uint8_t plants_table_peek_id(const plants_table_t *t);
+
 /* Find helpers: return the entry index or -1. */
 int plants_table_find_id(const plants_table_t *t, uint8_t id);
 int plants_table_find_mac(const plants_table_t *t, const uint8_t mac[6]);
 
-/* Resolve mac -> plant id, auto-creating when unknown. 0 = full. */
-uint8_t plants_table_resolve(plants_table_t *t, const uint8_t mac[6]);
 
 /* Assignment moves per spec §2: assigning a mac already assigned elsewhere
  * moves it (old plant loses its probe); assigning to a plant that has one

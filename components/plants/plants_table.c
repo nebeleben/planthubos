@@ -17,6 +17,14 @@ static int find_free_slot(const plants_table_t *t)
     return -1;
 }
 
+uint8_t plants_table_peek_id(const plants_table_t *t)
+{
+    if (t->next_id == 0 || find_free_slot(t) < 0) {
+        return 0;
+    }
+    return t->next_id;
+}
+
 uint8_t plants_table_create(plants_table_t *t, const uint8_t *mac_or_null)
 {
     if (t->next_id == 0) {
@@ -63,15 +71,6 @@ int plants_table_find_mac(const plants_table_t *t, const uint8_t mac[6])
         }
     }
     return -1;
-}
-
-uint8_t plants_table_resolve(plants_table_t *t, const uint8_t mac[6])
-{
-    int idx = plants_table_find_mac(t, mac);
-    if (idx >= 0) {
-        return t->p[idx].id;
-    }
-    return plants_table_create(t, mac);
 }
 
 bool plants_table_assign(plants_table_t *t, uint8_t id, const uint8_t *mac_or_null)

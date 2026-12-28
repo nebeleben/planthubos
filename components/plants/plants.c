@@ -4,6 +4,7 @@
 #include "timekeeper.h"
 #include "app_config.h"
 #include "esp_log.h"
+#include "esp_littlefs.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "nvs.h"
@@ -23,7 +24,7 @@ static const char *TAG = "plants";
  *
  * plants.c used to persist this same blob to NVS, namespace "planthub", key
  * "plants" -- the same namespace claim/wifi/swarm state lives in. Every
- * mutation (rename, assign, create, delete, auto-create) wrote the full
+ * mutation (rename, assign, create, delete) wrote the full
  * 674-byte blob, and NVS never overwrites a value in place: each write lands
  * a fresh copy and the old one becomes garbage, reclaimed later by page GC.
  * On actual hardware this produced 19 stale blob copies in the 24KB NVS
@@ -83,7 +84,7 @@ typedef struct __attribute__((packed)) {
  *
  *   - s_persist_mutex guards the actual plants.bin write (write_file()'s
  *     tmp-then-rename), performed by persist_table() below. Every mutating
- *     call (plants_resolve_or_create, plants_rename, plants_assign,
+ *     call (plants_rename, plants_assign, plants_unassign_mac,
  *     plants_create, plants_delete) follows the same shape: PHASE 1 (RAM,
  *     under s_mutex only) mutates s_table and releases s_mutex completely;
  *     PHASE 2 (persist_table()) takes s_persist_mutex, briefly RE-takes
@@ -103,13 +104,11 @@ typedef struct __attribute__((packed)) {
  *     reboot before a failed write's next retry reverts to whatever last
  *     actually landed on disk.
  *
- * plants_resolve_or_create() in particular is documented as TASK CONTEXT
- * ONLY (plants.h) -- unlike swarm_store's node lookups it is never called
- * from an ISR or a must-not-block callback, but it still sits on the
- * sampler/BLE ingestion path, so keeping its file write off the RAM mutex
- * (via the same two-phase split) still matters: a concurrent HTTP-triggered
- * rename's file write must never stall the next sensor sample's mac
- * resolution. */
+ * Keeping file writes off the RAM mutex (the two-phase split) is what lets
+ * the sampler and the MQTT publisher take their plants_snapshot() while an
+ * HTTP-triggered rename or create is still writing. Since 1.3.0 no mutator
+ * runs on the sampler/BLE ingestion path any more: the hub no longer creates
+ * plants by itself, every mutation comes from the httpd task. */
 static SemaphoreHandle_t s_mutex;
 static SemaphoreHandle_t s_persist_mutex;
 static plants_table_t s_table;
@@ -118,7 +117,7 @@ static const char *s_storage_base;   /* "/storage", or NULL: see plants_init() *
 /* plants_last_values() RAM cache -- guarded by its own mutex, deliberately
  * separate from s_mutex/s_persist_mutex above: it is populated by a
  * storage_query() file scan (real I/O), which must never run while holding
- * a lock that plants_snapshot()/plants_resolve_or_create() etc. might be
+ * a lock that plants_snapshot() and the mutators might be
  * waiting on. One slot per currently-existing plant is always enough
  * (PLANTS_MAX), because plants_delete() below drops a plant's cache slot
  * (see lv_cache_drop()) in the same call that frees its plants_table.h
@@ -138,40 +137,6 @@ typedef struct {
 } last_values_cache_t;
 static SemaphoreHandle_t s_lv_mutex;
 static last_values_cache_t s_last_values[LAST_VALUES_CACHE_CAP];
-
-/* "plant table full" is logged at most once per distinct mac per boot,
- * mirroring battery_sched.h's small fixed-size in_use table -- otherwise a
- * single misbehaving/looping sensor hammering plants_resolve_or_create()
- * against a full table would spam the log forever. PLANTS_MAX (16) slots is
- * already generous: there can never be more than PLANTS_MAX distinct macs
- * actively colliding with a full table at once in practice. If this cache
- * itself fills up (16 distinct never-before-seen macs logged this boot
- * already), later ones just log every time -- graceful degradation, not a
- * correctness issue. */
-#define FULL_LOG_CAP 16
-typedef struct {
-    bool    used;
-    uint8_t mac[6];
-} full_logged_t;
-static full_logged_t s_full_logged[FULL_LOG_CAP];
-
-static void log_full_once(const uint8_t mac[6])
-{
-    int free_slot = -1;
-    for (int i = 0; i < FULL_LOG_CAP; i++) {
-        if (s_full_logged[i].used) {
-            if (memcmp(s_full_logged[i].mac, mac, 6) == 0) return;  /* already logged this boot */
-        } else if (free_slot < 0) {
-            free_slot = i;
-        }
-    }
-    ESP_LOGW(TAG, "plant table full (%02X:%02X:%02X:%02X:%02X:%02X): auto-create dropped",
-             mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
-    if (free_slot >= 0) {
-        s_full_logged[free_slot].used = true;
-        memcpy(s_full_logged[free_slot].mac, mac, 6);
-    }
-}
 
 /* Packs a live plants_table_t into the on-disk mirror shape (shared by
  * persist_table() below), and the reverse for load_file()/
@@ -230,9 +195,9 @@ static void unpack_blob(const plants_blob_t *blob, plants_table_t *out)
  * fix -- see persist_table()'s comment): write_file() is only ever called
  * from persist_table() while it holds s_persist_mutex for that function's
  * ENTIRE body, so exactly one task is ever inside this function at a time
- * no matter which of plants_resolve_or_create()/plants_rename()/
- * plants_assign()/plants_create()/plants_delete() called it in -- including
- * the sampler task, which only has a 4096-byte stack to begin with. Do not
+ * no matter which of plants_rename()/plants_assign()/plants_create()/
+ * plants_delete() called it in -- up to 1.2.x that included the sampler
+ * task, which only has a 4096-byte stack to begin with. Do not
  * call write_file() from anywhere else without re-establishing that same
  * guarantee first. */
 static esp_err_t write_file(const plants_blob_t *blob)
@@ -298,10 +263,11 @@ static esp_err_t write_file(const plants_blob_t *blob)
  * above spans both the s_mutex snapshot copy AND write_file() below, not
  * just part of it), so exactly one task is ever inside this critical
  * section at a time, which is what makes two ~673/674-byte statics safe
- * despite persist_table() being reachable from FOUR different task
- * contexts (plants_resolve_or_create() off the sampler/BLE ingestion path,
- * plants_rename()/plants_assign()/plants_create()/plants_delete() off the
- * httpd task, plus MQTT-adjacent callers). Before this fix these were
+ * despite persist_table() having been reachable from FOUR different task
+ * contexts up to 1.2.x (the removed plants_resolve_or_create() off the
+ * sampler/BLE ingestion path, plants_rename()/plants_assign()/
+ * plants_create()/plants_delete() off the httpd task, plus MQTT-adjacent
+ * callers). Before this fix these were
  * plain stack locals totalling ~1.3KB in a function reachable from the
  * sampler task's 4096-byte stack under normal sampling load -- almost
  * certainly a contributing cause of the ORIGINAL M8 hardware incident's
@@ -442,8 +408,7 @@ static bool load_legacy_nvs_blob(nvs_handle_t h, plants_table_t *out)
  * from plants_init() -- but NOT before other tasks can reach s_table: in
  * main.c, webserver_start() and wifi_manager_start() both run BEFORE
  * plants_init() in the hub-role boot sequence, so the HTTP server is
- * already live and api_v1.c's history_get -> plants_resolve_or_create()
- * bridge can legitimately race this function's table access (an earlier
+ * already live and api_v1.c's plant routes can legitimately race this function's table access (an earlier
  * revision of this comment claimed otherwise -- it was wrong). See
  * plants_run_migration() below for the s_mutex hold this requires around
  * plants_migrate_plan(), matching every other mutator's two-phase
@@ -763,7 +728,7 @@ static void plants_run_migration(void)
 
 /* plants_last_values() cache helpers -- see s_last_values' declaration
  * comment for the slot-capacity argument. Moved ahead of
- * plants_init()/plants_resolve_or_create()/plants_assign() (final M8 review,
+ * plants_init()/plants_assign() (final M8 review,
  * M1) so plants_assign() below can call lv_cache_drop() without a forward
  * declaration -- it used to only be needed from plants_delete(), further
  * down. */
@@ -889,7 +854,6 @@ esp_err_t plants_init(const char *storage_base)
     if (!s_mutex || !s_persist_mutex || !s_lv_mutex) return ESP_ERR_NO_MEM;
 
     s_storage_base = storage_base;
-    memset(s_full_logged, 0, sizeof(s_full_logged));
     memset(s_last_values, 0, sizeof(s_last_values));
     plants_table_init(&s_table);
 
@@ -923,76 +887,11 @@ esp_err_t plants_init(const char *storage_base)
     return ESP_OK;
 }
 
-uint8_t plants_resolve_or_create(const uint8_t mac[6])
-{
-    /* s_mutex is NULL until plants_init() has run, which only happens on
-     * the hub role (main.c, M8 Task 2). webserver_start() -- and therefore
-     * this function's M8 Task 3 caller in api_v1.c's history_get -- runs on
-     * every role, including the portal fallback a NODE with a failed pairing
-     * attempt lands in (main.c's role != SWARM_ROLE_NODE guard around
-     * plants_init() skips it there). Without this check, a plant-less
-     * device hitting that route would xSemaphoreTake() a NULL handle
-     * instead of getting the same "no plant" answer plants_resolve_or_create
-     * gives for any other lookup failure. */
-    if (!mac || !s_mutex) return 0;
-
-    xSemaphoreTake(s_mutex, portMAX_DELAY);
-    int idx = plants_table_find_mac(&s_table, mac);
-    if (idx >= 0) {
-        uint8_t id = s_table.p[idx].id;
-        xSemaphoreGive(s_mutex);
-        return id;
-    }
-    uint8_t new_id = plants_table_create(&s_table, mac);
-    xSemaphoreGive(s_mutex);
-
-    if (new_id == 0) {
-        log_full_once(mac);
-        return 0;
-    }
-
-    esp_err_t err = persist_table();
-    if (err != ESP_OK) {
-        ESP_LOGE(TAG, "plants_resolve_or_create: plants.bin write failed (%s); RAM cache already "
-                      "reflects the new plant and will not revert until the next successful "
-                      "write or a reboot", esp_err_to_name(err));
-    }
-    return new_id;
-}
-
-/* See plants.h for the full derivation (H1+M3, final M8 review). Deliberately
- * takes NO plants_table_t snapshot of its own (re-review fix: a 673-byte
- * plants_table_t on the CALLER's stack is unsafe here -- unlike sample_once(),
- * which keeps its own snapshots `static` for exactly this reason, this
- * function is called from two different task contexts with two different
- * stacks: the sampler task (4096 bytes) AND the httpd task, which has a
- * documented exhaustion history. A shared `static` table would also race
- * between those two tasks, since nothing serialises them against each
- * other). plants_resolve_or_create() already does its own find-or-create
- * atomically under s_mutex, so pre-checking plants_table_find_mac() against
- * a locally-snapshotted table was redundant -- a benign double-check at
- * best, a stale answer (racing a concurrent assign/delete) at worst.
- * Bounded REGISTRY_MAX_SENSORS mutex-guarded lookups; no allocation, no
- * caller-stack table. */
-void plants_adopt_from_registry(const registry_t *reg, uint32_t now_uptime_s, uint32_t liveness_s)
-{
-    if (!reg) return;
-    for (int i = 0; i < REGISTRY_MAX_SENSORS; i++) {
-        const sensor_entry_t *e = &reg->sensors[i];
-        if (!e->in_use) continue;
-        /* Liveness gate (H1): skip a probe that's gone dark rather than
-         * adopting it into an undeletable ghost plant -- see this
-         * function's doc comment in plants.h. */
-        if (now_uptime_s - e->last_seen_s > liveness_s) continue;
-        plants_resolve_or_create(e->mac);
-    }
-}
-
 void plants_snapshot(plants_table_t *out)
 {
     if (!out) return;
-    /* Same "uninitialised registry" guard as plants_resolve_or_create()
-     * above (M8 Task 6, forward note from Task 2's review): s_mutex is NULL
+    /* "Uninitialised registry" guard (M8 Task 6, forward note from Task 2's
+     * review), shared by every public function here: s_mutex is NULL
      * until plants_init() has run, which only happens on the hub role --
      * but webserver_start() (and therefore every GET /api/v1/plants
      * request) runs on every role, including a NODE that fell back to its
@@ -1070,28 +969,25 @@ esp_err_t plants_assign(uint8_t id, const uint8_t *mac_or_null)
     return err;
 }
 
-uint8_t plants_create(void)
+bool plants_unassign_mac(const uint8_t mac[6])
 {
-    /* Same uninitialised-registry guard as plants_rename() above -- reuses
-     * 0, this function's own existing "can't create" contract (normally
-     * "table full"; here "no table at all" reads the same way to a caller,
-     * and the API layer's 409 "plant table full" response is an honest
-     * enough answer for a route that genuinely cannot create a plant right
-     * now either way). */
-    if (!s_mutex) return 0;
+    if (!mac || !s_mutex) return false;   /* uninitialised: no plant has it */
 
     xSemaphoreTake(s_mutex, portMAX_DELAY);
-    uint8_t id = plants_table_create(&s_table, NULL);
+    int idx = plants_table_find_mac(&s_table, mac);
+    uint8_t id = idx >= 0 ? s_table.p[idx].id : 0;
+    if (id != 0) plants_table_assign(&s_table, id, NULL);
     xSemaphoreGive(s_mutex);
-    if (id == 0) return 0;
+    if (id == 0) return false;
 
     esp_err_t err = persist_table();
     if (err != ESP_OK) {
-        ESP_LOGE(TAG, "plants_create: plants.bin write failed (%s); RAM cache already reflects the "
-                      "new plant and will not revert until the next successful write or a "
-                      "reboot", esp_err_to_name(err));
+        ESP_LOGE(TAG, "plants_unassign_mac: plants.bin write failed (%s); RAM cache already "
+                      "reflects the change and will not revert until the next successful "
+                      "write or a reboot", esp_err_to_name(err));
     }
-    return id;
+    lv_cache_drop(id);   /* same reason as in plants_assign() */
+    return true;
 }
 
 /* Removes P<id>_raw.bin/P<id>_hr.bin under the base path recorded at
@@ -1113,6 +1009,81 @@ static void remove_ring_files(uint8_t id)
     if (remove(path) != 0 && errno != ENOENT) {
         ESP_LOGW(TAG, "plants_delete(%u): failed to remove %s: %s", id, path, strerror(errno));
     }
+}
+
+plants_create_result_t plants_create(uint8_t *id_out)
+{
+    if (id_out) *id_out = 0;
+    /* Same uninitialised-registry guard as plants_rename() above: with no
+     * table at all, "table full" is an honest enough answer for a device
+     * that genuinely cannot create a plant right now. */
+    if (!s_mutex) return PLANTS_CREATE_TABLE_FULL;
+
+    /* Reserve the history files BEFORE the plant exists (storage.h): a plant
+     * either has room for all its history or is refused. plants.h explains
+     * why -- a plant without room used to stop every plant's history. The
+     * files are named after the id, so peek it first; a refusal here leaves
+     * the table untouched and uses up no id (ids are never reused).
+     *
+     * The file writes (24 KB) run without s_mutex, like every other file
+     * write in this file, so the sampler's and MQTT's snapshots never wait
+     * on them. That leaves a window in which another create could take the
+     * peeked id; creates only come from the single httpd task today, and
+     * the check after the create below keeps it correct regardless. */
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    uint8_t want = plants_table_peek_id(&s_table);
+    xSemaphoreGive(s_mutex);
+    if (want == 0) return PLANTS_CREATE_TABLE_FULL;
+
+    if (s_storage_base) {
+        if (storage_reserve(s_storage_base, want) != 0) {
+            ESP_LOGW(TAG, "plants_create: no room for plant %u's history files; refused", want);
+            return PLANTS_CREATE_STORAGE_FULL;
+        }
+        /* The files fit, but they must not take the room every later write
+         * needs (storage.h, STORAGE_MIN_FREE_BYTES): a plant that fills the
+         * partition stops all history, which is what this guards against.
+         * If the sizes cannot be read, the reservation alone decides. */
+        size_t total = 0, used = 0;
+        if (esp_littlefs_info("storage", &total, &used) == ESP_OK && !storage_room_left(total, used)) {
+            ESP_LOGW(TAG, "plants_create: plant %u would leave only %u free bytes; refused",
+                     want, (unsigned)(total > used ? total - used : 0));
+            remove_ring_files(want);
+            return PLANTS_CREATE_STORAGE_FULL;
+        }
+    }
+
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    uint8_t id = plants_table_create(&s_table, NULL);
+    xSemaphoreGive(s_mutex);
+    if (id == 0) {
+        /* filled up in the window above: give the reservation back, unless
+         * the create that filled it took `want` and the files are its own */
+        xSemaphoreTake(s_mutex, portMAX_DELAY);
+        bool taken = plants_table_find_id(&s_table, want) >= 0;
+        xSemaphoreGive(s_mutex);
+        if (!taken) remove_ring_files(want);
+        return PLANTS_CREATE_TABLE_FULL;
+    }
+    if (id != want && s_storage_base) {
+        /* another create took `want` (and with it the files just reserved,
+         * which is fine: they are its files now); reserve for the id we got */
+        if (storage_reserve(s_storage_base, id) != 0) {
+            xSemaphoreTake(s_mutex, portMAX_DELAY);
+            plants_table_delete(&s_table, id);
+            xSemaphoreGive(s_mutex);
+            return PLANTS_CREATE_STORAGE_FULL;
+        }
+    }
+
+    esp_err_t err = persist_table();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "plants_create: plants.bin write failed (%s); RAM cache already reflects the "
+                      "new plant and will not revert until the next successful write or a "
+                      "reboot", esp_err_to_name(err));
+    }
+    if (id_out) *id_out = id;
+    return PLANTS_CREATE_OK;
 }
 
 esp_err_t plants_delete(uint8_t id)
@@ -1190,8 +1161,8 @@ bool plants_last_values(uint8_t id, int16_t *temp_dc, uint8_t *moisture,
                         uint32_t *lux, uint16_t *conductivity, uint8_t *battery,
                         uint32_t *epoch_out)
 {
-    /* Same "uninitialised registry" guard as plants_resolve_or_create()
-     * above -- s_lv_mutex is NULL until plants_init() (hub role only) has
+    /* Same "uninitialised registry" guard as plants_snapshot() above --
+     * s_lv_mutex is NULL until plants_init() (hub role only) has
      * run. No caller reaches this yet (Task 3 does not wire one up), but
      * the guard costs nothing and keeps this function safe to call from any
      * role the moment Tasks 5/6 do wire it up. */

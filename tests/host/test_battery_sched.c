@@ -3,8 +3,31 @@
 #include <string.h>
 #include "battery_sched.h"
 
+/* A deleted probe is no longer polled; heard again, it starts from scratch. */
+static void test_forget(void)
+{
+    batt_entry_t tab[BATT_MAX_SENSORS];
+    memset(tab, 0, sizeof tab);
+    uint8_t a[6] = {1,2,3,4,5,6}, b[6] = {7,7,7,7,7,7}, addr[6] = {6,5,4,3,2,1};
+    batt_sched_seen(tab, a, 0, addr, 1000);
+    batt_sched_seen(tab, b, 0, addr, 1000);
+    tab[0].last_ok_s = 900; tab[0].last_attempt_s = 900;   /* a was polled before */
+    tab[1].last_ok_s = 1000; tab[1].last_attempt_s = 1000; /* b is not due */
+
+    assert(batt_sched_forget(tab, a) == true);
+    assert(!tab[0].in_use);
+    assert(batt_sched_pick(tab, 1000 + BATT_POLL_INTERVAL_S - 100) == -1);   /* a's slot is never picked */
+    assert(tab[1].in_use && tab[1].last_ok_s == 1000);                       /* b untouched */
+    assert(batt_sched_forget(tab, a) == false);
+
+    batt_sched_seen(tab, a, 0, addr, 5000);
+    assert(tab[0].in_use && tab[0].last_ok_s == 0 && tab[0].last_attempt_s == 0);
+    assert(batt_sched_pick(tab, 5000) == 0);
+}
+
 int main(void)
 {
+    test_forget();
     batt_entry_t tab[BATT_MAX_SENSORS];
     memset(tab, 0, sizeof tab);
     uint8_t mac[6] = {1,2,3,4,5,6}, addr[6] = {6,5,4,3,2,1};

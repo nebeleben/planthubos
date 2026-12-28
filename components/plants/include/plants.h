@@ -42,11 +42,6 @@
  * not appropriate here. */
 esp_err_t plants_init(const char *storage_base /* "/storage", or NULL when storage unavailable */);
 
-/* mac -> plant id, auto-creating (and persisting to plants.bin) on first
- * sight. TASK CONTEXT ONLY (may do file I/O). 0 = table full (logged
- * once/mac/boot). */
-uint8_t plants_resolve_or_create(const uint8_t mac[6]);
-
 /* Read-only snapshot for the API/MQTT/UI. Safe to call before plants_init()
  * has run (e.g. a NODE that fell back to its setup portal, which never
  * calls plants_init() -- see plants_init()'s own doc comment): yields an
@@ -56,50 +51,38 @@ void plants_snapshot(plants_table_t *out);
 /* Mutations (persisting; ESP_ERR_NOT_FOUND for unknown id / INVALID_ARG).
  * Like plants_snapshot() above, every one of these is also safe to call
  * before plants_init() has run -- they answer exactly as if the id given
- * doesn't exist (ESP_ERR_NOT_FOUND, or 0 for plants_create()'s "full"
- * contract), never touching an uninitialised mutex. */
+ * doesn't exist (ESP_ERR_NOT_FOUND, or PLANTS_CREATE_TABLE_FULL from
+ * plants_create()), never touching an uninitialised mutex. */
 esp_err_t plants_rename(uint8_t id, const char *name);
 esp_err_t plants_assign(uint8_t id, const uint8_t *mac_or_null);
-uint8_t   plants_create(void);                       /* 0 = full (or uninitialised) */
-esp_err_t plants_delete(uint8_t id);                 /* also deletes P<id> ring files */
 
-/* Auto-create sweep (final M8 review, H1+M3): adopts every LIVE registry mac
- * not already claimed by a plant into a new one (plants_resolve_or_create()),
- * off a registry SNAPSHOT the caller already took -- `reg` must come from a
- * registry snapshot (data_core_snapshot()), NEVER a request-supplied mac.
- * That boundary is load-bearing, not stylistic: this is the only sanctioned
- * driver of plant auto-creation, and every caller is either a periodic
- * internal tick or an open, unauthenticated GET (api_v1.c's plants_get) --
- * letting either seed the sweep from anything other than macs the radio
- * itself has already put in the registry would let a remote caller grow the
- * 16-slot plant table for free (the exact hole plants_history_get()'s
- * comment in api_v1.c documents and removes elsewhere).
+/* Takes mac away from whichever plant has it (the user deleted the probe).
+ * The plant and its history stay; it shows its last known values. Returns
+ * true if a plant had it. Persists like every mutation; a failed write is
+ * logged and the RAM table still reflects the change. */
+bool      plants_unassign_mac(const uint8_t mac[6]);
+
+/* A plant exists only because the user created it (POST /api/v1/plants):
+ * since 1.3.0 nothing in the hub creates one by itself. Up to 1.2.x the
+ * sampler, GET /api/v1/plants and the MQTT publisher each gave every live
+ * unassigned probe a plant; that filled the plant table and the history
+ * storage behind the user's back, and an unassigned probe could not stay
+ * unassigned. A new probe now waits, unassigned, until the user assigns it.
  *
- * Liveness-gated exactly like the sampler's own per-plant sampling loop
- * (`now_uptime_s - e->last_seen_s > liveness_s` skips it): a LIVE unassigned
- * probe still gets auto-adopted -- that is the zero-config spec's decision
- * -- but a DEAD one no longer is. Without this gate, a probe that's been
- * swapped out or physically removed still sits in the registry forever
- * (registry.c never evicts an entry), so an unguarded sweep would re-adopt
- * it into a fresh, undeletable ghost plant on every call, burning a
- * never-reused id each time (plants_table.h) until the table permanently
- * exhausts. Gating on liveness is also what makes "swap the probe, unassign
- * the old plant" durable: once the dead mac goes stale it stops being
- * eligible for re-adoption, instead of clawing its way back into a plant on
- * the very next sweep.
- *
- * Bounded REGISTRY_MAX_SENSORS mutex-guarded plants_resolve_or_create()
- * calls; allocation-free and -- deliberately -- takes NO plants_table_t
- * snapshot of its own (re-review fix after H1+M3 landed): this function
- * runs on two different task stacks (the sampler task, AND api_v1.c's
- * plants_get on the httpd task, which has a documented exhaustion history),
- * so a 673-byte plants_table_t local would be unsafe on either, and a
- * shared `static` one would race between them. plants_resolve_or_create()
- * already does its own find-or-create atomically under s_mutex, so there is
- * nothing to pre-check a snapshot against. Safe to call from any task
- * context -- see plants_resolve_or_create()'s own TASK CONTEXT ONLY note,
- * which this inherits. */
-void plants_adopt_from_registry(const registry_t *reg, uint32_t now_uptime_s, uint32_t liveness_s);
+ * plants_create() first reserves the new plant's history files
+ * (storage_reserve()), under the id the plant will get:
+ *   PLANTS_CREATE_OK            *id_out is the new plant's id
+ *   PLANTS_CREATE_TABLE_FULL    all PLANTS_MAX slots taken (or uninitialised)
+ *   PLANTS_CREATE_STORAGE_FULL  no room for its history files
+ * A refusal changes nothing and uses up no id. With storage unavailable
+ * (plants_init(NULL)) nothing is reserved and the plant is created as is. */
+typedef enum {
+    PLANTS_CREATE_OK,
+    PLANTS_CREATE_TABLE_FULL,
+    PLANTS_CREATE_STORAGE_FULL,
+} plants_create_result_t;
+plants_create_result_t plants_create(uint8_t *id_out);
+esp_err_t plants_delete(uint8_t id);                 /* also deletes P<id> ring files */
 
 /* Probe-less last values: the plant's last history record (ring tail),
  * read via storage_query() (storage.h) over the plant's own P<id>_raw.bin
