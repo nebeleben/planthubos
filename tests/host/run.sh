@@ -77,3 +77,7 @@ $CC -Wall -Wextra -Werror -I../../components/plants/include \
 $CC -Wall -Wextra -Werror -I../../components/webserver/include -I../../components/mibeacon/include -I../../components/storage/include \
     test_plant_values.c ../../components/webserver/plant_values.c -o test_plant_values
 ./test_plant_values
+
+$CC -Wall -Wextra -Werror -I../../components/webserver/include \
+    test_mac_parse.c ../../components/webserver/mac_parse.c -o test_mac_parse
+./test_mac_parse

@@ -4,6 +4,7 @@
 #include "data_core.h"
 #include "ble_collector.h"
 #include "sensors_json.h"
+#include "mac_parse.h"
 #include "storage.h"
 #include "timekeeper.h"
 #include "plants.h"
@@ -581,7 +582,8 @@ static esp_err_t plants_rename_post(httpd_req_t *req, uint8_t id)
     return ESP_OK;
 }
 
-/* POST /api/v1/plants/{id}/probe {"mac":"MAC12"|null} -- assign, move, or
+/* POST /api/v1/plants/{id}/probe {"mac":"AA:BB:CC:DD:EE:FF"|"MAC12"|null}
+ * (either form, mac_parse.h) -- assign, move, or
  * unassign id's probe (plants_table_assign()'s semantics, plants_table.h:
  * a mac currently assigned elsewhere is MOVED here, not duplicated; a plant
  * that already has a probe has it REPLACED; mac == NULL unassigns).
@@ -630,7 +632,7 @@ static esp_err_t plants_probe_post(httpd_req_t *req, uint8_t id)
     bool ok_body;
     if (mac_j != NULL && cJSON_IsNull(mac_j)) {
         ok_body = true;   /* mac_ptr stays NULL: unassign */
-    } else if (mac_j != NULL && cJSON_IsString(mac_j) && parse_mac12(mac_j->valuestring, mac)) {
+    } else if (mac_j != NULL && cJSON_IsString(mac_j) && mac_parse_str(mac_j->valuestring, mac)) {
         mac_ptr = mac;
         ok_body = true;
     } else {

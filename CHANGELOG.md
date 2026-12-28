@@ -16,6 +16,9 @@
   kept for 30 days as before, so the Week and Month views are unchanged. The
   first start after the update converts the stored history, keeping the
   newest 8 days of 15-minute readings.
+- Fix: giving a plant its probe from the web page (Plants or Probes tab)
+  failed. `POST /api/v1/plants/{id}/probe` now also takes the address as the
+  hub prints it (`80:EA:CA:89:15:AC`), not only as 12 digits.
 - Fix: with more than 12 plants the history storage filled up and the hub
   silently stopped recording history for every plant.
 - A new plant is refused when the hub is full: the Plants tab shows how many
