@@ -10,6 +10,14 @@ int registry_find(const registry_t *r, const uint8_t mac[6])
     return -1;
 }
 
+bool registry_remove(registry_t *r, const uint8_t mac[6])
+{
+    int idx = registry_find(r, mac);
+    if (idx < 0) return false;
+    memset(&r->sensors[idx], 0, sizeof(r->sensors[idx]));
+    return true;
+}
+
 int registry_count(const registry_t *r)
 {
     int n = 0;

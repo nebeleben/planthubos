@@ -27,3 +27,8 @@ void batt_sched_seen(batt_entry_t *tab, const uint8_t mac[6],
  *   AND (now_s - last_seen_s <= 300)   // heard directly in the last 5 min
  * Most-overdue = smallest last_ok_s (never-polled entries, last_ok_s==0, win). */
 int  batt_sched_pick(const batt_entry_t *tab, uint32_t now_s);
+
+/* Forgets a probe the user deleted: its entry is cleared, so it is no longer
+ * polled and its slot is free. Heard again, it starts as never polled.
+ * Returns true if there was an entry. */
+bool batt_sched_forget(batt_entry_t *tab, const uint8_t mac[6]);

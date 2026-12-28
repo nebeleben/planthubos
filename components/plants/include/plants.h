@@ -56,6 +56,12 @@ void plants_snapshot(plants_table_t *out);
 esp_err_t plants_rename(uint8_t id, const char *name);
 esp_err_t plants_assign(uint8_t id, const uint8_t *mac_or_null);
 
+/* Takes mac away from whichever plant has it (the user deleted the probe).
+ * The plant and its history stay; it shows its last known values. Returns
+ * true if a plant had it. Persists like every mutation; a failed write is
+ * logged and the RAM table still reflects the change. */
+bool      plants_unassign_mac(const uint8_t mac[6]);
+
 /* A plant exists only because the user created it (POST /api/v1/plants):
  * since 1.3.0 nothing in the hub creates one by itself. Up to 1.2.x the
  * sampler, GET /api/v1/plants and the MQTT publisher each gave every live

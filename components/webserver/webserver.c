@@ -78,7 +78,7 @@ esp_err_t webserver_start(void)
      * calls for raising it now rather than waiting for the next handler to
      * trip ESP_ERR_NO_MEM at httpd_register_uri_handler(). Raised with
      * headroom for further growth, not just to clear today's count. */
-    cfg.max_uri_handlers = 40;  /* 28 registered as of the health endpoint; the
+    cfg.max_uri_handlers = 40;  /* 31 registered as of DELETE sensors (1.3.0); the
                                  * M8 review noted overflow aborts boot via
                                  * ESP_ERROR_CHECK, so keep real headroom. */
     cfg.uri_match_fn = httpd_uri_match_wildcard;

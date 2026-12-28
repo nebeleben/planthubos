@@ -51,6 +51,14 @@ int  registry_update(registry_t *r, const mibeacon_t *m, uint32_t now_s);
 int  registry_find(const registry_t *r, const uint8_t mac[6]);
 int  registry_count(const registry_t *r);
 
+/* Forgets a probe (the user deleted it, DELETE /api/v1/sensors/{mac}): its
+ * entry is cleared and its slot is free again. Nothing else ever removes an
+ * entry, so this is the only way to make room once all
+ * REGISTRY_MAX_SENSORS slots are taken by probes that are gone. A probe
+ * that is heard again gets a new entry holding only what it reports from
+ * then on. Returns true if there was an entry. */
+bool registry_remove(registry_t *r, const uint8_t mac[6]);
+
 /* Applies a battery-poll result (battery_poll.c, M6): finds/creates the
  * entry for mac, sets has_battery/battery_pct, and refreshes last_seen_s.
  * Deliberately bypasses registry_update_from()'s frame_cnt dedup entirely

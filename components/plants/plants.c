@@ -968,6 +968,27 @@ esp_err_t plants_assign(uint8_t id, const uint8_t *mac_or_null)
     return err;
 }
 
+bool plants_unassign_mac(const uint8_t mac[6])
+{
+    if (!mac || !s_mutex) return false;   /* uninitialised: no plant has it */
+
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    int idx = plants_table_find_mac(&s_table, mac);
+    uint8_t id = idx >= 0 ? s_table.p[idx].id : 0;
+    if (id != 0) plants_table_assign(&s_table, id, NULL);
+    xSemaphoreGive(s_mutex);
+    if (id == 0) return false;
+
+    esp_err_t err = persist_table();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "plants_unassign_mac: plants.bin write failed (%s); RAM cache already "
+                      "reflects the change and will not revert until the next successful "
+                      "write or a reboot", esp_err_to_name(err));
+    }
+    lv_cache_drop(id);   /* same reason as in plants_assign() */
+    return true;
+}
+
 /* Removes P<id>_raw.bin/P<id>_hr.bin under the base path recorded at
  * plants_init() -- the plant-keyed layout Task 3 rekeys storage.c to.
  * Neither file may exist yet (a plant with no history, or before Task 3

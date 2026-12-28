@@ -2,6 +2,7 @@
 #include "app_config.h"
 #include "wifi_manager.h"
 #include "data_core.h"
+#include "ble_collector.h"
 #include "sensors_json.h"
 #include "storage.h"
 #include "timekeeper.h"
@@ -1501,6 +1502,43 @@ static esp_err_t sensors_rename_post(httpd_req_t *req)
     return ESP_OK;
 }
 
+/* DELETE /api/v1/sensors/{MAC12} -- forget a probe: it leaves the probe
+ * list and the battery-poll schedule, loses its name, and is taken away
+ * from its plant. The plant and its history stay (deleting a probe is not
+ * deleting a plant), and the plant goes on showing its last known values.
+ *
+ * This is the only way a probe ever leaves the list: the registry keeps
+ * every probe it has heard, 16 at most, so without it probes that are gone
+ * for good block the slots of new ones until the next restart.
+ *
+ * A probe still in range is heard again within seconds and comes back,
+ * unnamed and unassigned -- nothing here blocks a mac. Any well-formed mac
+ * answers {"ok":true}, known or not: afterwards the hub knows nothing about
+ * it either way. A trailing path is refused (404), same rule as
+ * plants_delete_delete(): a destructive route takes no arbitrary suffix. */
+static esp_err_t sensors_delete_delete(httpd_req_t *req)
+{
+    if (!api_auth_ok(req)) return api_send_401(req);
+
+    const char *tail = req->uri + strlen("/api/v1/sensors/");
+    uint8_t mac[6];
+    if (!parse_mac12(tail, mac) || (tail[12] != '\0' && tail[12] != '?')) {
+        httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "unknown sensors route");
+        return ESP_OK;
+    }
+
+    /* The plant first: once the registry entry is gone, the plant must not
+     * still point at a probe the user was told is deleted. */
+    plants_unassign_mac(mac);   /* like POST .../probe: an assignment is no discovery change */
+    app_config_clear_sensor_name(mac);
+    data_core_forget(mac);
+    ble_collector_forget(mac);
+
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_sendstr(req, "{\"ok\":true}");
+    return ESP_OK;
+}
+
 /* POST /api/v1/factory_reset {"wipe_data":bool} -- network-triggered
  * factory reset, claimed hubs only. Two deliberate gates: a 403 when the
  * hub is unclaimed (an unclaimed hub's mutations are otherwise open, but
@@ -1576,6 +1614,8 @@ void api_v1_register(httpd_handle_t server)
      * particular isn't just re-registered under this prefix). */
     httpd_uri_t sensors_rn = { .uri = "/api/v1/sensors/*", .method = HTTP_POST, .handler = sensors_rename_post };
     ESP_ERROR_CHECK(httpd_register_uri_handler(server, &sensors_rn));
+    httpd_uri_t sensors_del = { .uri = "/api/v1/sensors/*", .method = HTTP_DELETE, .handler = sensors_delete_delete };
+    ESP_ERROR_CHECK(httpd_register_uri_handler(server, &sensors_del));
     httpd_uri_t sensors = { .uri = "/api/v1/sensors", .method = HTTP_GET, .handler = sensors_get };
     ESP_ERROR_CHECK(httpd_register_uri_handler(server, &sensors));
 
