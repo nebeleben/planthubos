@@ -12,6 +12,7 @@
 #include "ble_collector.h"
 #include "timekeeper.h"
 #include "sampler.h"
+#include "storage.h"
 #include "ota_post.h"
 #include "swarm.h"
 #include "swarm_store.h"
@@ -84,6 +85,16 @@ void app_main(void)
     esp_err_t storage_err = esp_vfs_littlefs_register(&fs_conf);
     bool storage_ok = storage_err == ESP_OK;
     if (!storage_ok) ESP_LOGE(TAG, "littlefs mount failed (%s); running without on-device history", esp_err_to_name(storage_err));
+
+    /* One-time, after an update from 1.2.x: shrink the 15-minute history
+     * files (storage.h). First thing after the mount, before timekeeper or
+     * anything else writes to the partition -- on a hub whose partition had
+     * filled up, this is what makes room for those writes again. A no-op on
+     * every later start, and on a node (no plant files). */
+    if (storage_ok) {
+        int converted = storage_convert_all("/storage");
+        if (converted > 0) ESP_LOGI(TAG, "history: %d 15-minute file(s) converted to the 8-day size", converted);
+    }
 
     /* timekeeper_init runs regardless of storage_ok: its boot counter lives
      * in NVS (a separate partition, unaffected by a littlefs failure) and
