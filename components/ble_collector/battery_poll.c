@@ -19,6 +19,8 @@
 #include "battery_sched.h"
 #include "ble_collector_internal.h"
 #include "data_core.h"
+#include "swarm_store.h"
+#include "node_ota_recv.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "esp_err.h"
@@ -212,6 +214,14 @@ static int poll_gap_event(struct ble_gap_event *event, void *arg)
 static void handle_tick(void)
 {
     if (s_in_flight) return;   /* single in-flight poll */
+
+    /* Asked at every tick, not once at start: a node's power mode and its
+     * firmware-update state both change while it runs. */
+    if (!batt_sched_may_poll(swarm_store_role() == SWARM_ROLE_NODE,
+                             swarm_store_power_mode() == SWARM_PM_ALWAYS_ON,
+                             node_ota_recv_active())) {
+        return;
+    }
 
     uint32_t now = now_s();
 

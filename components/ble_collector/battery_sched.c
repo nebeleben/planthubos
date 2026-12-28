@@ -57,3 +57,9 @@ bool batt_sched_forget(batt_entry_t *tab, const uint8_t mac[6])
     }
     return false;
 }
+
+bool batt_sched_may_poll(bool is_node, bool node_always_on, bool node_ota_active)
+{
+    if (!is_node) return true;
+    return node_always_on && !node_ota_active;
+}
